@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
   "id": "filevisuals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "FileVisuals",
   "description": "Animated menu, opens with Right Shift",
   "environment": "client",
+  "mixins": ["filevisuals.mixins.json"],
   "entrypoints": { "client": ["filevisuals.FileVisualsClient"] },
   "depends": {
     "fabricloader": ">=0.18.1",
