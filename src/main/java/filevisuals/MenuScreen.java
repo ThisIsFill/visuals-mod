@@ -3,6 +3,7 @@ package filevisuals;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
@@ -10,17 +11,30 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 public class MenuScreen extends Screen {
-    private static final String[] TABS = {"Combat", "Movement", "Visuals", "Configs", "Friends", "WayPoints", "Team"};
-    private static final int W = 400, H = 250, SIDE = 110, TAB_H = 18, TABS_TOP = 36;
-    private static final int LEFT = SIDE + 12, RIGHT = W - 12;
+    private static final String[] TABS = {"Combat", "Movement", "Visuals", "Configs", "Friends", "WayPoints", "Team", "Shaders"};
+    private static final int W = 480, H = 290, SIDE = 118;
+    private static final int LEFT = SIDE + 10, RIGHT = W - 10, TOP = 36, HALF = (RIGHT - LEFT - 8) / 2;
     private static final long GROW_MS = 150;
     private static int selected = 0;
 
+    // Всё нажимаемое запоминается во время отрисовки
+    private record Hit(int x, int y, int w, int h, Runnable action, Consumer<Double> drag) {
+    }
+
+    private final List<Hit> hits = new ArrayList<>();
     private long openedAt = -1;
-    private Module binding;   // для какой функции ждём клавишу
-    private Module sliding;   // какой ползунок тянем
+    private IntConsumer binding;            // ждём клавишу для бинда
+    private Consumer<Double> dragging;      // тянем ползунок
+    private String focus = "";              // активное поле ввода
+    private Consumer<String> focusSet;
+    private String focusValue = "";
+    private int focusMax;
+    private String friendInput = "", inviteInput = "";
+    private int page = 0;
 
     public MenuScreen() {
         super(Text.literal("FileVisuals"));
@@ -47,159 +61,414 @@ public class MenuScreen extends Screen {
         return (y - height / 2.0) / fit() + H / 2.0;
     }
 
-    private static boolean hasSlider(Module m) {
-        return m == Module.TAPE_MOUSE || m == Module.ZOOM;
-    }
-
-    private static List<Module> modules() {
-        List<Module> out = new ArrayList<>();
-        for (Module m : Module.values()) if (m.tab == selected) out.add(m);
-        return out;
-    }
-
-    private static int rowY(List<Module> list, int index) {
-        int y = 14;
-        for (int i = 0; i < index; i++) y += hasSlider(list.get(i)) ? 46 : 26;
-        return y;
-    }
-
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         if (openedAt < 0) openedAt = Util.getMeasuringTimeMs();
         float t = Math.min(1f, (Util.getMeasuringTimeMs() - openedAt) / (float) GROW_MS);
-        float scale = Math.max(0.05f, 1f - (1f - t) * (1f - t)) * fit();
+        float scale = (0.9f + 0.1f * t) * fit();
+        hits.clear();
 
-        context.getMatrices().pushMatrix();
-        context.getMatrices().translate(width / 2f, height / 2f);
-        context.getMatrices().scale(scale, scale);
-        context.getMatrices().translate(-W / 2f, -H / 2f);
+        ctx.getMatrices().pushMatrix();
+        ctx.getMatrices().translate(width / 2f, height / 2f);
+        ctx.getMatrices().scale(scale, scale);
+        ctx.getMatrices().translate(-W / 2f, -H / 2f);
 
-        context.fill(0, 0, W, H, 0xFF2C2C31);
-        context.fill(1, 1, SIDE, H - 1, 0xFF111114);
-        context.fill(SIDE, 1, W - 1, H - 1, 0xFF0B0B0D);
-        context.drawText(textRenderer, "FileVisuals", 12, 12, 0xFFFFFFFF, false);
+        UI.panel(ctx, 0, 0, W, H, 11, UI.BG);
+        UI.round(ctx, 1, 1, SIDE, H - 2, 10, UI.SIDE);
+        ctx.fill(SIDE, 1, SIDE + 1, H - 1, UI.LINE);
 
+        UI.icon(ctx, 7, 12, 13, UI.TEXT);
+        UI.text(ctx, "FileVisuals", 26, 13, UI.TEXT);
+        UI.text(ctx, "Разделы", 12, 38, UI.GRAY);
         for (int i = 0; i < TABS.length; i++) {
-            int y = TABS_TOP + i * (TAB_H + 3);
-            if (i == selected) context.fill(6, y, SIDE - 6, y + TAB_H, 0xFF232328);
-            context.drawText(textRenderer, TABS[i], 14, y + 5, i == selected ? 0xFFFFFFFF : 0xFFA6A6AD, false);
+            int index = i;
+            // Configs и дальше идут во второй группе
+            int y = i < 3 ? 52 + i * 21 : 135 + (i - 3) * 21;
+            if (i == selected) UI.round(ctx, 7, y, SIDE - 14, 19, 6, UI.ITEM);
+            UI.icon(ctx, iconOf(i), 14, y + 5, i == selected ? UI.TEXT : UI.GRAY);
+            UI.text(ctx, TABS[i], 29, y + 5, i == selected ? UI.TEXT : 0xFFB0B0B8);
+            click(7, y, SIDE - 14, 19, () -> {
+                selected = index;
+                page = 0;
+                binding = null;
+                focus = "";
+            });
+        }
+        UI.text(ctx, "Настройки", 12, 121, UI.GRAY);
+
+        // ник снизу слева
+        ctx.fill(8, H - 36, SIDE - 8, H - 35, UI.LINE);
+        UI.round(ctx, 10, H - 28, 20, 20, 10, UI.ITEM);
+        UI.icon(ctx, 4, 16, H - 22, UI.TEXT);
+        UI.text(ctx, UI.trim(client.getSession().getUsername(), SIDE - 44), 36, H - 27, UI.TEXT);
+        UI.text(ctx, "ваш ник", 36, H - 16, UI.GRAY);
+
+        // верхняя строка
+        UI.panel(ctx, LEFT, 8, RIGHT - LEFT, 21, 7, UI.CARD);
+        UI.icon(ctx, iconOf(selected), LEFT + 9, 14, UI.GRAY);
+        UI.text(ctx, TABS[selected], LEFT + 24, 14, UI.TEXT);
+
+        switch (selected) {
+            case 0, 1, 2 -> moduleCards(ctx);
+            case 3 -> configs(ctx);
+            case 4 -> friends(ctx);
+            case 5 -> waypoints(ctx);
+            case 6 -> team(ctx);
+            default -> shaders(ctx);
         }
 
-        String nick = client.getSession().getUsername();
-        context.fill(6, H - 34, SIDE - 6, H - 33, 0xFF2C2C31);
-        context.drawText(textRenderer, textRenderer.trimToWidth(nick, SIDE - 20), 12, H - 26, 0xFFFFFFFF, false);
-        context.drawText(textRenderer, "ваш ник", 12, H - 15, 0xFF77777F, false);
+        if (binding != null) {
+            UI.round(ctx, LEFT, H - 22, RIGHT - LEFT, 16, 6, 0xFF4A4020);
+            UI.center(ctx, "Нажми клавишу.  Del: убрать,  Esc: отмена", (LEFT + RIGHT) / 2, H - 18, 0xFFFFE08A);
+        }
+        ctx.getMatrices().popMatrix();
+    }
 
-        List<Module> list = modules();
-        for (int i = 0; i < list.size(); i++) {
-            Module m = list.get(i);
-            int y = rowY(list, i);
-            context.drawText(textRenderer, m.title, LEFT, y + 5, 0xFFFFFFFF, false);
-            button(context, RIGHT - 100, y, 56, binding == m ? "..." : Keys.name(m.key()), 0xFF232328);
-            button(context, RIGHT - 38, y, 38, m.enabled() ? "ВКЛ" : "ВЫКЛ", m.enabled() ? 0xFF2F7D46 : 0xFF45454B);
-            if (hasSlider(m)) {
-                boolean tape = m == Module.TAPE_MOUSE;
-                float value = tape ? Config.get().tapeDelay : Config.get().zoomStrength;
-                float max = tape ? 10f : 1f;
-                String label = (tape ? "Задержка: " : "Сила: ") + String.format("%.1f", value) + (tape ? " сек" : "");
-                context.drawText(textRenderer, label, LEFT, y + 22, 0xFFA6A6AD, false);
-                int filled = (int) ((value - 0.1f) / (max - 0.1f) * (RIGHT - LEFT));
-                context.fill(LEFT, y + 34, RIGHT, y + 37, 0xFF35353B);
-                context.fill(LEFT, y + 34, LEFT + filled, y + 37, 0xFFFFFFFF);
+    private static int iconOf(int tab) {
+        return tab == 7 ? 9 : tab;
+    }
+
+    // ---------- элементы ----------
+
+    private void click(int x, int y, int w, int h, Runnable action) {
+        hits.add(new Hit(x, y, w, h, action, null));
+    }
+
+    private void button(DrawContext ctx, int x, int y, int w, String label, Runnable action) {
+        UI.round(ctx, x, y, w, 15, 5, UI.ITEM);
+        UI.center(ctx, UI.trim(label, w - 6), x + w / 2, y + 3, UI.TEXT);
+        click(x, y, w, 15, action);
+    }
+
+    private void toggle(DrawContext ctx, int x, int y, boolean on, Runnable action) {
+        UI.round(ctx, x, y, 22, 12, 6, on ? UI.ACCENT : 0xFF3A3A41);
+        UI.round(ctx, x + (on ? 12 : 2), y + 2, 8, 8, 4, on ? 0xFF202024 : 0xFFB0B0B8);
+        click(x - 3, y - 3, 28, 18, action);
+    }
+
+    private void slider(DrawContext ctx, int x, int y, int w, String label, float value, float min, float max, Consumer<Float> set) {
+        UI.text(ctx, label, x, y, UI.GRAY);
+        // большие диапазоны показываем целыми числами
+        boolean whole = min >= 1;
+        String shown = whole ? String.valueOf(Math.round(value)) : String.format("%.1f", value);
+        UI.text(ctx, shown, x + w - UI.width(shown), y, UI.TEXT);
+        UI.round(ctx, x, y + 13, w, 3, 1, 0xFF3A3A41);
+        int filled = (int) ((value - min) / (max - min) * w);
+        UI.round(ctx, x, y + 13, Math.max(3, filled), 3, 1, UI.ACCENT);
+        UI.round(ctx, x + Math.max(0, filled - 3), y + 11, 7, 7, 3, 0xFFFFFFFF);
+        hits.add(new Hit(x - 3, y + 8, w + 6, 12, null, mx -> {
+            float part = (float) Math.clamp((mx - x) / w, 0.0, 1.0);
+            float next = min + part * (max - min);
+            set.accept(whole ? Math.round(next) : Math.round(next * 10) / 10f);
+        }));
+    }
+
+    private void field(DrawContext ctx, String id, int x, int y, int w, String value, String hint, boolean secret,
+                       int max, Consumer<String> set) {
+        boolean active = focus.equals(id);
+        UI.panel(ctx, x, y, w, 16, 5, active ? UI.ITEM : 0xFF161619);
+        String shown = secret ? "•".repeat(value.length()) : value;
+        while (UI.width(shown) > w - 14) shown = shown.substring(1);
+        if (shown.isEmpty() && !active) UI.text(ctx, UI.trim(hint, w - 10), x + 6, y + 4, UI.GRAY);
+        else UI.text(ctx, shown + (active ? "_" : ""), x + 6, y + 4, UI.TEXT);
+        if (active) {
+            focusValue = value;
+            focusSet = set;
+            focusMax = max;
+        }
+        click(x, y, w, 16, () -> {
+            focus = id;
+            focusValue = value;
+            focusSet = set;
+            focusMax = max;
+        });
+    }
+
+    // ---------- вкладки ----------
+
+    private static int cardHeight(Module m) {
+        return switch (m) {
+            case TAPE_MOUSE, ZOOM -> 62;
+            case HUD -> 58;
+            case CROSSHAIR -> 80;
+            case STREAMER -> 96;
+            default -> 39;
+        };
+    }
+
+    private void moduleCards(DrawContext ctx) {
+        int[] columns = {TOP, TOP};
+        Config c = Config.get();
+        for (Module m : Module.values()) {
+            if (m.tab != selected) continue;
+            int col = columns[0] <= columns[1] ? 0 : 1;
+            int x = LEFT + col * (HALF + 8), y = columns[col], h = cardHeight(m);
+            columns[col] += h + 5;
+
+            UI.panel(ctx, x, y, HALF, h, 7, UI.CARD);
+            UI.text(ctx, m.title, x + 8, y + 7, UI.TEXT);
+            toggle(ctx, x + HALF - 29, y + 5, m.enabled(), m::toggle);
+            UI.text(ctx, m == Module.ZOOM ? "Держать" : "Бинд", x + 8, y + 23, UI.GRAY);
+            button(ctx, x + HALF - 57, y + 20, 50, Keys.name(m.key()), () -> binding = m::setKey);
+
+            int inner = HALF - 16, sy = y + 39;
+            switch (m) {
+                case TAPE_MOUSE -> slider(ctx, x + 8, sy, inner, "Задержка, сек", c.tapeDelay, 0.1f, 10f, v -> c.tapeDelay = v);
+                case ZOOM -> slider(ctx, x + 8, sy, inner, "Сила", c.zoomStrength, 0.1f, 1f, v -> c.zoomStrength = v);
+                case HUD -> button(ctx, x + 8, sy, inner, "Переместить мини-меню", () -> client.setScreen(new HudEditScreen()));
+                case CROSSHAIR -> {
+                    button(ctx, x + 8, sy, inner / 2 - 2, Crosshair.STYLES[Math.floorMod(c.crossStyle, 3)],
+                            () -> c.crossStyle = (c.crossStyle + 1) % Crosshair.STYLES.length);
+                    button(ctx, x + 10 + inner / 2, sy, inner / 2 - 2, Crosshair.COLOR_NAMES[Math.floorMod(c.crossColor, 6)],
+                            () -> c.crossColor = (c.crossColor + 1) % Crosshair.COLOR_NAMES.length);
+                    slider(ctx, x + 8, sy + 19, inner, "Size", c.crossSize, 1f, 10f, v -> c.crossSize = v);
+                }
+                case STREAMER -> {
+                    UI.text(ctx, "Скрывать ник", x + 8, sy + 2, UI.GRAY);
+                    toggle(ctx, x + HALF - 29, sy, c.hideNick, () -> c.hideNick = !c.hideNick);
+                    field(ctx, "fake", x + 8, sy + 16, inner, c.fakeNick, "Ник вместо твоего", false, 16, v -> c.fakeNick = v);
+                    UI.text(ctx, "Скрывать пароль", x + 8, sy + 40, UI.GRAY);
+                    toggle(ctx, x + HALF - 29, sy + 38, c.hidePassword, () -> c.hidePassword = !c.hidePassword);
+                }
+                default -> {
+                }
             }
         }
+    }
 
-        if (selected == 2) button(context, LEFT, H - 30, RIGHT - LEFT, "Переместить мини-меню HUD", 0xFF232328);
-        if (selected == 3) {
-            context.drawText(textRenderer, "Настройки сохраняются сами.", LEFT, 18, 0xFFA6A6AD, false);
-            button(context, LEFT, 36, RIGHT - LEFT, "Сбросить все настройки", 0xFF5A2A2A);
+    private void configs(DrawContext ctx) {
+        UI.panel(ctx, LEFT, TOP, RIGHT - LEFT, 62, 7, UI.CARD);
+        UI.text(ctx, "Настройки сохраняются автоматически.", LEFT + 10, TOP + 9, UI.TEXT);
+        UI.text(ctx, "Сброс не удаляет метки и друзей.", LEFT + 10, TOP + 22, UI.GRAY);
+        button(ctx, LEFT + 10, TOP + 39, 150, "Сбросить настройки", () -> {
+            Config.reset();
+            Hud.notify("Настройки сброшены.");
+        });
+    }
+
+    // Кнопки листания длинных списков
+    private int pages(DrawContext ctx, int count, int perPage, int y) {
+        int total = Math.max(1, (count + perPage - 1) / perPage);
+        page = Math.min(page, total - 1);
+        if (total > 1) {
+            button(ctx, RIGHT - 74, y, 22, "<", () -> page = Math.max(0, page - 1));
+            UI.center(ctx, (page + 1) + "/" + total, RIGHT - 37, y + 3, UI.GRAY);
+            button(ctx, RIGHT - 22, y, 22, ">", () -> page = Math.min(total - 1, page + 1));
         }
-        if (selected >= 4) context.drawText(textRenderer, "Скоро", LEFT, 18, 0xFFA6A6AD, false);
-        if (binding != null) {
-            context.drawText(textRenderer, "Нажми клавишу. Del: убрать, Esc: отмена", LEFT, H - 46, 0xFFFFD966, false);
+        return page * perPage;
+    }
+
+    private void friends(DrawContext ctx) {
+        List<String> list = Config.get().friends;
+        field(ctx, "friend", LEFT, TOP, RIGHT - LEFT - 78, friendInput, "Ник друга", false, 16, v -> friendInput = v);
+        button(ctx, RIGHT - 72, TOP, 72, "Добавить", () -> {
+            String nick = friendInput.trim();
+            if (!nick.isEmpty() && list.stream().noneMatch(nick::equalsIgnoreCase)) list.add(nick);
+            friendInput = "";
+        });
+        int start = pages(ctx, list.size(), 9, H - 24);
+        for (int i = start; i < Math.min(list.size(), start + 9); i++) {
+            String nick = list.get(i);
+            int y = TOP + 22 + (i - start) * 22;
+            UI.panel(ctx, LEFT, y, RIGHT - LEFT, 20, 6, UI.CARD);
+            boolean online = client.getNetworkHandler() != null && client.getNetworkHandler().getPlayerListEntry(nick) != null;
+            UI.round(ctx, LEFT + 8, y + 7, 6, 6, 3, online ? 0xFF55D675 : 0xFF55555C);
+            UI.text(ctx, nick, LEFT + 20, y + 6, UI.TEXT);
+            button(ctx, RIGHT - 144, y + 3, 88, "Позвать в Team", () -> Team.invite(nick));
+            button(ctx, RIGHT - 52, y + 3, 48, "Убрать", () -> list.remove(nick));
         }
-
-        context.getMatrices().popMatrix();
     }
 
-    private void button(DrawContext context, int x, int y, int w, String label, int color) {
-        context.fill(x, y, x + w, y + 18, color);
-        String text = textRenderer.trimToWidth(label, w - 4);
-        context.drawText(textRenderer, text, x + (w - textRenderer.getWidth(text)) / 2, y + 5, 0xFFFFFFFF, false);
+    private void waypoints(DrawContext ctx) {
+        Config c = Config.get();
+        UI.text(ctx, "Бинд метки", LEFT + 4, TOP + 4, UI.GRAY);
+        button(ctx, LEFT + 76, TOP, 54, Keys.name(c.pointKey), () -> binding = key -> {
+            c.pointKey = key;
+            Config.save();
+        });
+        button(ctx, RIGHT - 120, TOP, 120, "Метка по прицелу", Waypoints::place);
+
+        List<Waypoint> list = new ArrayList<>();
+        for (Waypoint w : c.waypoints) if (Waypoints.server().equals(w.server)) list.add(w);
+        if (list.isEmpty()) UI.text(ctx, "На этом сервере меток пока нет.", LEFT + 4, TOP + 30, UI.GRAY);
+        int start = pages(ctx, list.size(), 8, H - 24);
+        for (int i = start; i < Math.min(list.size(), start + 8); i++) {
+            Waypoint w = list.get(i);
+            int y = TOP + 22 + (i - start) * 24;
+            UI.panel(ctx, LEFT, y, RIGHT - LEFT, 21, 6, UI.CARD);
+            // название можно переименовать: нажми на него
+            field(ctx, "wp" + i, LEFT + 3, y + 2, 112, w.name, "Название", false, 24, v -> w.name = v);
+            UI.text(ctx, w.x + " " + w.y + " " + w.z, LEFT + 122, y + 6, UI.GRAY);
+            button(ctx, RIGHT - 104, y + 3, 52, "Отправить", () -> {
+                if (!c.sharePoints) Hud.notify("Включи показ меток во вкладке Team.");
+                else if (Team.members.isEmpty()) Hud.notify("В твоей группе пока никого нет.");
+                else Team.sendPoint(w);
+            });
+            button(ctx, RIGHT - 48, y + 3, 44, "Удалить", () -> {
+                c.waypoints.remove(w);
+                focus = "";
+            });
+        }
     }
 
-    private static boolean inside(double x, double y, int left, int top, int w, int h) {
-        return x >= left && x < left + w && y >= top && y < top + h;
+    private void team(DrawContext ctx) {
+        Config c = Config.get();
+        int x = LEFT, x2 = LEFT + HALF + 8, inner = HALF - 16;
+
+        UI.panel(ctx, x, TOP, HALF, 94, 7, UI.CARD);
+        UI.text(ctx, "Сервер связи", x + 8, TOP + 6, UI.TEXT);
+        field(ctx, "relay", x + 8, TOP + 19, inner, c.relayAddress, "Адрес:порт", false, 80, v -> c.relayAddress = v);
+        field(ctx, "pass", x + 8, TOP + 38, inner, c.relayPassword, "Пароль группы", true, 64, v -> c.relayPassword = v);
+        button(ctx, x + 8, TOP + 58, inner, Team.connected() ? "Отключиться" : "Подключиться",
+                () -> { if (Team.connected()) Team.disconnect(); else Team.connect(); });
+        UI.text(ctx, UI.trim(Team.status, inner), x + 8, TOP + 78, UI.GRAY);
+
+        UI.panel(ctx, x, TOP + 99, HALF, 58, 7, UI.CARD);
+        UI.text(ctx, "Показывать координаты", x + 8, TOP + 107, UI.TEXT);
+        UI.text(ctx, "тиммейту", x + 8, TOP + 118, UI.GRAY);
+        toggle(ctx, x + HALF - 29, TOP + 110, c.shareCoords, () -> c.shareCoords = !c.shareCoords);
+        UI.text(ctx, "Показывать метки", x + 8, TOP + 134, UI.TEXT);
+        toggle(ctx, x + HALF - 29, TOP + 133, c.sharePoints, () -> {
+            c.sharePoints = !c.sharePoints;
+            if (!c.sharePoints) Team.stopSharingPoints();
+        });
+
+        UI.panel(ctx, x2, TOP, HALF, H - TOP - 28, 7, UI.CARD);
+        field(ctx, "invite", x2 + 8, TOP + 6, inner - 52, inviteInput, "Ник игрока", false, 16, v -> inviteInput = v);
+        button(ctx, x2 + HALF - 56, TOP + 6, 48, "Позвать", () -> {
+            if (!inviteInput.isBlank()) Team.invite(inviteInput);
+            inviteInput = "";
+        });
+        int y = TOP + 28;
+        for (String from : Team.invites.stream().limit(3).toList()) {
+            UI.text(ctx, UI.trim("Запрос: " + from, inner), x2 + 8, y, 0xFFFFE08A);
+            button(ctx, x2 + 8, y + 12, inner / 2 - 2, "Принять", () -> Team.answer(from, true));
+            button(ctx, x2 + 10 + inner / 2, y + 12, inner / 2 - 2, "Отклонить", () -> Team.answer(from, false));
+            y += 32;
+        }
+        UI.text(ctx, "Твоя группа:", x2 + 8, y + 2, UI.GRAY);
+        y += 15;
+        if (Team.members.isEmpty()) UI.text(ctx, "пока никого", x2 + 8, y, UI.GRAY);
+        for (String member : Team.members) {
+            if (y > H - 62) break;
+            UI.text(ctx, member, x2 + 8, y, UI.TEXT);
+            UI.text(ctx, UI.trim(Team.positions.getOrDefault(member, "координаты скрыты"), inner), x2 + 8, y + 11, UI.GRAY);
+            y += 25;
+        }
+        if (!Team.members.isEmpty()) button(ctx, x2 + 8, H - 48, inner, "Выйти из группы", Team::leave);
     }
 
-    private void slide(double x) {
-        float part = (float) Math.clamp((x - LEFT) / (RIGHT - LEFT), 0.0, 1.0);
-        boolean tape = sliding == Module.TAPE_MOUSE;
-        float max = tape ? 10f : 1f;
-        float value = Math.round((0.1f + part * (max - 0.1f)) * 10) / 10f;
-        if (tape) Config.get().tapeDelay = value; else Config.get().zoomStrength = value;
+    private void shaders(DrawContext ctx) {
+        Config c = Config.get();
+        for (int i = 0; i < Shaders.PACKS.length; i++) {
+            Shaders.Pack pack = Shaders.PACKS[i];
+            int y = TOP + i * 62;
+            UI.panel(ctx, LEFT, y, HALF, 57, 7, UI.CARD);
+            UI.text(ctx, pack.title(), LEFT + 8, y + 7, UI.TEXT);
+            UI.text(ctx, pack.name(), LEFT + 8, y + 20, UI.GRAY);
+            boolean on = Shaders.isActive(pack);
+            button(ctx, LEFT + 8, y + 35, HALF - 16, on ? "Выключить" : "Включить", () -> Shaders.toggle(pack));
+            if (on) UI.round(ctx, LEFT + HALF - 16, y + 9, 7, 7, 3, 0xFF55D675);
+        }
+        if (!Shaders.hasIris()) UI.text(ctx, "Мод Iris не найден", LEFT + 4, TOP + 192, 0xFFFFE08A);
+
+        int x = LEFT + HALF + 8, inner = HALF - 16;
+        UI.panel(ctx, x, TOP, HALF, H - TOP - 8, 7, UI.CARD);
+        UI.text(ctx, "Новогодний шейдер", x + 8, TOP + 7, UI.TEXT);
+        toggle(ctx, x + HALF - 29, TOP + 5, c.winter, () -> {
+            c.winter = !c.winter;
+            Hud.notify((c.winter ? "Вы включили функцию " : "Вы выключили функцию ") + "Новогодний шейдер.");
+        });
+        option(ctx, x, TOP + 24, "Снег на земле", c.winterCover, () -> c.winterCover = !c.winterCover);
+        option(ctx, x, TOP + 39, "Русский снег", c.winterRussian, () -> c.winterRussian = !c.winterRussian);
+        option(ctx, x, TOP + 54, "Метель", c.winterBlizzard, () -> c.winterBlizzard = !c.winterBlizzard);
+        option(ctx, x, TOP + 69, "Звук метели", c.winterSound, () -> c.winterSound = !c.winterSound);
+        slider(ctx, x + 8, TOP + 88, inner, "Снежинки в минуту", c.winterFlakes, 1, 100, v -> c.winterFlakes = v);
+        slider(ctx, x + 8, TOP + 113, inner, "Туман", c.winterFog, 1, 10, v -> c.winterFog = v);
+        slider(ctx, x + 8, TOP + 138, inner, "Дед Мороз в минуту", c.winterSanta, 1, 10, v -> c.winterSanta = v);
+        slider(ctx, x + 8, TOP + 163, inner, "Снеговики в чанке", c.winterSnowmen, 1, 10, v -> c.winterSnowmen = v);
+        UI.text(ctx, UI.trim("Много снеговиков снижает FPS", inner), x + 8, TOP + 192, UI.GRAY);
     }
+
+    private void option(DrawContext ctx, int x, int y, String label, boolean on, Runnable action) {
+        UI.text(ctx, label, x + 8, y + 2, UI.GRAY);
+        toggle(ctx, x + HALF - 29, y, on, action);
+    }
+
+    // ---------- мышь и клавиатура ----------
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         if (click.button() != 0) return super.mouseClicked(click, doubled);
         double x = localX(click.x()), y = localY(click.y());
-
-        for (int i = 0; i < TABS.length; i++) {
-            if (inside(x, y, 6, TABS_TOP + i * (TAB_H + 3), SIDE - 12, TAB_H)) {
-                selected = i;
-                binding = null;
+        focus = "";
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit hit = hits.get(i);
+            if (x >= hit.x() && x < hit.x() + hit.w() && y >= hit.y() && y < hit.y() + hit.h()) {
+                if (hit.drag() != null) {
+                    dragging = hit.drag();
+                    dragging.accept(x);
+                } else {
+                    hit.action().run();
+                    Config.save();
+                }
                 return true;
             }
-        }
-        List<Module> list = modules();
-        for (int i = 0; i < list.size(); i++) {
-            Module m = list.get(i);
-            int top = rowY(list, i);
-            if (inside(x, y, RIGHT - 100, top, 56, 18)) { binding = m; return true; }
-            if (inside(x, y, RIGHT - 38, top, 38, 18)) { m.toggle(); return true; }
-            if (hasSlider(m) && inside(x, y, LEFT, top + 30, RIGHT - LEFT + 1, 11)) {
-                sliding = m;
-                slide(x);
-                return true;
-            }
-        }
-        if (selected == 2 && inside(x, y, LEFT, H - 30, RIGHT - LEFT, 18)) {
-            client.setScreen(new HudEditScreen());
-            return true;
-        }
-        if (selected == 3 && inside(x, y, LEFT, 36, RIGHT - LEFT, 18)) {
-            Config.reset();
-            Hud.notify("Настройки сброшены.");
-            return true;
         }
         return super.mouseClicked(click, doubled);
     }
 
     @Override
     public boolean mouseDragged(Click click, double dx, double dy) {
-        if (sliding == null) return super.mouseDragged(click, dx, dy);
-        slide(localX(click.x()));
+        if (dragging == null) return super.mouseDragged(click, dx, dy);
+        dragging.accept(localX(click.x()));
         return true;
     }
 
     @Override
     public boolean mouseReleased(Click click) {
-        if (sliding != null) {
-            sliding = null;
+        if (dragging != null) {
+            dragging = null;
             Config.save();
         }
         return super.mouseReleased(click);
     }
 
+    private void type(String added) {
+        String clean = added.replaceAll("[\\p{Cntrl}§]", "");
+        String next = focusValue + clean;
+        if (next.length() > focusMax) next = next.substring(0, focusMax);
+        focusValue = next;
+        focusSet.accept(next);
+    }
+
+    @Override
+    public boolean charTyped(CharInput input) {
+        if (focus.isEmpty() || focusSet == null) return super.charTyped(input);
+        type(input.asString());
+        return true;
+    }
+
     @Override
     public boolean keyPressed(KeyInput input) {
+        int key = input.key();
         if (binding != null) {
-            int key = input.key();
-            if (key == GLFW.GLFW_KEY_DELETE) binding.setKey(-1);
+            if (key == GLFW.GLFW_KEY_DELETE) binding.accept(-1);
             else if (key != GLFW.GLFW_KEY_ESCAPE && key != GLFW.GLFW_KEY_UNKNOWN
-                    && !FileVisualsClient.openKey.matchesKey(input)) binding.setKey(key);
+                    && !FileVisualsClient.openKey.matchesKey(input)) binding.accept(key);
             binding = null;
+            return true;
+        }
+        if (!focus.isEmpty() && focusSet != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER) {
+                focus = "";
+                Config.save();
+            } else if (key == GLFW.GLFW_KEY_BACKSPACE && !focusValue.isEmpty()) {
+                focusValue = focusValue.substring(0, focusValue.length() - 1);
+                focusSet.accept(focusValue);
+            } else if (input.isPaste()) {
+                type(client.keyboard.getClipboard());
+            }
             return true;
         }
         if (FileVisualsClient.openKey.matchesKey(input)) {

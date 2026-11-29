@@ -7,13 +7,32 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public class Config {
-    // -1 = клавиша не назначена
-    public boolean tapeMouse = false, autoSprint = false, fullBright = false, zoom = true, hud = true;
-    public int tapeMouseKey = -1, autoSprintKey = -1, fullBrightKey = -1, zoomKey = 67 /* C */, hudKey = -1;
-    public float tapeDelay = 1.0f, zoomStrength = 0.6f;
-    public int infoX = 4, infoY = 4, bindsX = 4, bindsY = 70, coordsX = 4, coordsY = 150;
+    public Map<String, Boolean> enabled = new HashMap<>();
+    public Map<String, Integer> keys = new HashMap<>();   // -1 = клавиша не назначена
+    public float tapeDelay = 1.0f, zoomStrength = 0.6f, crossSize = 4f;
+    public int crossStyle = 0, crossColor = 0;
+    public int infoX = 6, infoY = 6, bindsX = 6, bindsY = 80, coordsX = 6, coordsY = 170, targetX = 250, targetY = 170;
+
+    public boolean hideNick = true, hidePassword = true;
+    public String fakeNick = "Streamer";
+    public Boost.Saved boostSaved;
+
+    public List<Waypoint> waypoints = new ArrayList<>();
+    public int pointKey = 66; // B
+    public List<String> friends = new ArrayList<>();
+
+    public boolean winter = false, winterCover = true, winterRussian = false, winterBlizzard = true, winterSound = true;
+    public float winterFlakes = 60, winterFog = 4, winterSanta = 2, winterSnowmen = 2;
+
+    public String relayAddress = "", relayPassword = "";
+    // выключено, пока игрок сам не включит
+    public boolean shareCoords = false, sharePoints = false;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Config instance;
@@ -32,6 +51,11 @@ public class Config {
             if (instance == null) instance = new Config();
             instance.tapeDelay = Math.clamp(instance.tapeDelay, 0.1f, 10f);
             instance.zoomStrength = Math.clamp(instance.zoomStrength, 0.1f, 1f);
+            instance.winterFlakes = Math.clamp(instance.winterFlakes, 1f, 100f);
+            instance.winterFog = Math.clamp(instance.winterFog, 1f, 10f);
+            instance.winterSanta = Math.clamp(instance.winterSanta, 1f, 10f);
+            instance.winterSnowmen = Math.clamp(instance.winterSnowmen, 1f, 10f);
+            instance.crossSize = Math.clamp(instance.crossSize, 1f, 10f);
         }
         return instance;
     }
@@ -45,7 +69,11 @@ public class Config {
     }
 
     public static void reset() {
+        Boost.restore();
+        Config old = get();
         instance = new Config();
+        instance.waypoints = old.waypoints;   // метки и друзей не удаляем
+        instance.friends = old.friends;
         save();
     }
 }

@@ -24,6 +24,7 @@ public class FileVisualsClient implements ClientModInitializer {
     private boolean sprintForced = false;
     private StatusEffectInstance brightEffect;
     private long lastTap = 0;
+    private boolean pointHeld = false;
 
     @Override
     public void onInitializeClient() {
@@ -42,6 +43,8 @@ public class FileVisualsClient implements ClientModInitializer {
             if (client.currentScreen == null) client.setScreen(new MenuScreen());
         }
         zooming = false;
+        Team.tick(client);
+        Winter.tick(client);
         if (client.player == null) {
             brightEffect = null;
             return;
@@ -53,15 +56,21 @@ public class FileVisualsClient implements ClientModInitializer {
             boolean down = client.currentScreen == null && m.key() >= 0
                     && InputUtil.isKeyPressed(client.getWindow(), m.key());
             if (m == Module.ZOOM) {
-                zooming = down && config.zoom;   // зум, пока клавиша зажата
+                zooming = down && m.enabled();   // зум, пока клавиша зажата
             } else if (down && !held.contains(m)) {
                 m.toggle();
             }
             if (down) held.add(m); else held.remove(m);
         }
 
+        // Бинд метки
+        boolean pointDown = client.currentScreen == null && config.pointKey >= 0
+                && InputUtil.isKeyPressed(client.getWindow(), config.pointKey);
+        if (pointDown && !pointHeld) Waypoints.place();
+        pointHeld = pointDown;
+
         // Auto Sprint
-        if (config.autoSprint && client.currentScreen == null && client.options.forwardKey.isPressed()) {
+        if (Module.AUTO_SPRINT.enabled() && client.currentScreen == null && client.options.forwardKey.isPressed()) {
             client.options.sprintKey.setPressed(true);
             sprintForced = true;
         } else if (sprintForced) {
@@ -70,7 +79,7 @@ public class FileVisualsClient implements ClientModInitializer {
         }
 
         // FullBright: ночное зрение только на твоей стороне
-        if (config.fullBright) {
+        if (Module.FULL_BRIGHT.enabled()) {
             if (!client.player.hasStatusEffect(StatusEffects.NIGHT_VISION)) {
                 brightEffect = new StatusEffectInstance(StatusEffects.NIGHT_VISION, -1, 0, false, false, false);
                 client.player.addStatusEffect(brightEffect);
@@ -84,7 +93,7 @@ public class FileVisualsClient implements ClientModInitializer {
         }
 
         // Tape Mouse: клики левой кнопкой. По игрокам не кликает.
-        if (config.tapeMouse && client.currentScreen == null
+        if (Module.TAPE_MOUSE.enabled() && client.currentScreen == null
                 && !(client.targetedEntity instanceof PlayerEntity)) {
             long now = Util.getMeasuringTimeMs();
             if (now - lastTap >= (long) (config.tapeDelay * 1000)) {

@@ -23,15 +23,14 @@ public class HudEditScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        Hud.drawPanels(context);
-        context.drawCenteredTextWithShadow(textRenderer, "Перетаскивай мини-меню мышкой. Esc: сохранить",
-                width / 2, height / 2 - 30, 0xFFFFFFFF);
+        Hud.drawPanels(context, true);
+        UI.center(context, "Перетаскивай мини-меню мышкой. Esc: сохранить", width / 2, height / 2 - 30, UI.TEXT);
     }
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        for (int p = 0; p < 3; p++) {
-            int[] at = Hud.pos(p), size = Hud.size(p);
+        for (int p = 0; p < Hud.PANELS; p++) {
+            int[] at = Hud.pos(p), size = Hud.size(p, true);
             if (click.x() >= at[0] && click.x() < at[0] + size[0] && click.y() >= at[1] && click.y() < at[1] + size[1]) {
                 dragging = p;
                 offsetX = (int) click.x() - at[0];
@@ -45,7 +44,7 @@ public class HudEditScreen extends Screen {
     @Override
     public boolean mouseDragged(Click click, double dx, double dy) {
         if (dragging < 0) return super.mouseDragged(click, dx, dy);
-        int[] size = Hud.size(dragging);
+        int[] size = Hud.size(dragging, true);
         int x = Math.max(0, Math.min(width - size[0], (int) click.x() - offsetX));
         int y = Math.max(0, Math.min(height - size[1], (int) click.y() - offsetY));
         Hud.setPos(dragging, x, y);
