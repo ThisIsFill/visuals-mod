@@ -1,0 +1,18 @@
+СБОРКА НА КОМПЬЮТЕРЕ
+1. Установи JDK 21 и Gradle 9.2.1.
+2. Распакуй архив, открой командную строку в папке FileVisuals.
+3. Напиши: gradle build
+4. Готовый мод: build/libs/filevisuals-1.0.0.jar (не тот, что с -sources).
+
+СБОРКА ЧЕРЕЗ GITHUB (ничего не надо устанавливать)
+1. Создай репозиторий на github.com.
+2. Загрузи в него содержимое папки FileVisuals.
+   Папка .github скрытая: проверь, что файл .github/workflows/build.yml загрузился.
+   Если нет: Add file -> Create new file, впиши этот путь и вставь текст файла.
+3. Открой вкладку Actions -> build -> дождись зелёной галочки.
+4. Внизу скачай FileVisuals-jar, внутри будет мод.
+
+УСТАНОВКА
+1. Установи Fabric Loader для Minecraft 1.21.11 (fabricmc.net).
+2. В папку mods положи Fabric API для 1.21.11 и filevisuals-1.0.0.jar.
+3. В игре нажми правый Shift.
