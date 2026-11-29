@@ -1,6 +1,9 @@
 package filevisuals;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.util.ActionResult;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -15,6 +18,8 @@ import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
 
 public class FileVisualsClient implements ClientModInitializer {
     public static KeyBinding openKey;
@@ -25,6 +30,8 @@ public class FileVisualsClient implements ClientModInitializer {
     private StatusEffectInstance brightEffect;
     private long lastTap = 0;
     private boolean pointHeld = false;
+    private Set<Integer> commandKeys = new HashSet<>();
+    private long lastCommand = -1000;
 
     @Override
     public void onInitializeClient() {
@@ -36,6 +43,22 @@ public class FileVisualsClient implements ClientModInitializer {
                 (context, tickCounter) -> Hud.render(context));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+
+        ClientSendMessageEvents.ALLOW_COMMAND.register(PvpSave::allowCommand);
+        PvpSave.register();
+
+        // No Friend Damage отменяет только удар рукой или оружием по другу
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (!world.isClient() || !(entity instanceof PlayerEntity)) return ActionResult.PASS;
+            String name = entity.getName().getString();
+            if (Module.NO_FRIEND_DAMAGE.enabled()
+                    && Config.get().friends.stream().anyMatch(name::equalsIgnoreCase)) {
+                Hud.notify(name + " в друзьях, удар отменён.");
+                return ActionResult.FAIL;
+            }
+            PvpSave.startCombat();
+            return ActionResult.PASS;
+        });
     }
 
     private void tick(MinecraftClient client) {
@@ -45,6 +68,7 @@ public class FileVisualsClient implements ClientModInitializer {
         zooming = false;
         Team.tick(client);
         Winter.tick(client);
+        PvpSave.tick(client);
         if (client.player == null) {
             brightEffect = null;
             return;
@@ -68,6 +92,23 @@ public class FileVisualsClient implements ClientModInitializer {
                 && InputUtil.isKeyPressed(client.getWindow(), config.pointKey);
         if (pointDown && !pointHeld) Waypoints.place();
         pointHeld = pointDown;
+
+        // Bind commands: отправка один раз за нажатие, не чаще раза в секунду
+        Set<Integer> pressed = new HashSet<>();
+        for (Command command : config.commands) {
+            if (command.key >= 0 && client.currentScreen == null
+                    && InputUtil.isKeyPressed(client.getWindow(), command.key)) {
+                pressed.add(command.key);
+                String text = command.text.trim();
+                if (!commandKeys.contains(command.key) && !text.isEmpty()
+                        && Util.getMeasuringTimeMs() - lastCommand >= 1000) {
+                    lastCommand = Util.getMeasuringTimeMs();
+                    if (!text.startsWith("/")) client.player.networkHandler.sendChatMessage(text);
+                    else if (text.length() > 1) client.player.networkHandler.sendChatCommand(text.substring(1));
+                }
+            }
+        }
+        commandKeys = pressed;
 
         // Auto Sprint
         if (Module.AUTO_SPRINT.enabled() && client.currentScreen == null && client.options.forwardKey.isPressed()) {

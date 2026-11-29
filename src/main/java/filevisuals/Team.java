@@ -14,10 +14,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -25,7 +23,6 @@ import java.util.concurrent.Executors;
 public final class Team {
     public static String status = "Не подключено";
     public static final List<String> members = new ArrayList<>();
-    public static final Set<String> invites = new LinkedHashSet<>();
     public static final Map<String, String> positions = new LinkedHashMap<>();
 
     private static volatile Connection current;
@@ -70,7 +67,8 @@ public final class Team {
         return current != null;
     }
 
-    public static void connect() {
+    // create = true: создать группу, false: войти в существующую
+    public static void connect(boolean create) {
         MinecraftClient mc = MinecraftClient.getInstance();
         disconnect();
         String[] address = Config.get().relayAddress.trim().split(":");
@@ -85,11 +83,18 @@ public final class Team {
             status = "Впиши адрес сервера связи";
             return;
         }
+        String login = Config.get().groupLogin.trim(), password = Config.get().groupPassword;
+        if (login.isEmpty() || password.isEmpty()) {
+            status = "Впиши логин и пароль группы";
+            return;
+        }
         JsonObject hello = message("hello");
+        hello.addProperty("mode", create ? "create" : "join");
+        hello.addProperty("login", login);
+        hello.addProperty("password", password);
         hello.addProperty("nick", mc.getSession().getUsername());
         joinedServer = Waypoints.server();
         hello.addProperty("mc", joinedServer);
-        hello.addProperty("key", Config.get().relayPassword);
 
         Connection c = new Connection();
         current = c;
@@ -134,7 +139,6 @@ public final class Team {
 
     private static void clear() {
         members.clear();
-        invites.clear();
         positions.clear();
         Waypoints.TEAM.clear();
         wasSharing = false;
@@ -149,27 +153,6 @@ public final class Team {
     private static void send(JsonObject o) {
         Connection c = current;
         if (c != null) c.send(o);
-    }
-
-    public static void invite(String nick) {
-        if (!connected()) {
-            Hud.notify("Сначала подключись во вкладке Team.");
-            return;
-        }
-        JsonObject o = message("invite");
-        o.addProperty("to", nick.trim());
-        send(o);
-    }
-
-    public static void answer(String from, boolean accept) {
-        JsonObject o = message(accept ? "accept" : "decline");
-        o.addProperty("from", from);
-        send(o);
-        invites.remove(from);
-    }
-
-    public static void leave() {
-        send(message("leave"));
     }
 
     public static void sendPoint(Waypoint w) {
@@ -220,10 +203,6 @@ public final class Team {
             case "error" -> {
                 status = str(o, "msg");
                 Hud.notify(status);
-            }
-            case "invite" -> {
-                invites.add(from);
-                Hud.notify(from + " зовёт тебя в Team.");
             }
             case "info" -> Hud.notify(str(o, "msg"));
             case "team" -> {

@@ -3,6 +3,7 @@ package filevisuals;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -18,6 +19,7 @@ public final class Shaders {
             new Pack("Средний шейдер", "deathlyhallows", "deathlyhallows"),
             new Pack("Хороший шейдер", "Sundial-Lite", "sundial"),
             new Pack("Красивый шейдер", "Lumenite", "lumenite"),
+            new Pack("Галактический шейдер", "FileVisuals Galaxy", "filevisuals-galaxy"),
     };
 
     private static String active = "";
@@ -60,6 +62,21 @@ public final class Shaders {
         return active().toLowerCase(Locale.ROOT).replace("_", "").contains(pack.search());
     }
 
+    // свой шейдер лежит внутри мода и копируется в shaderpacks
+    private static boolean installGalaxy() {
+        Path folder = FabricLoader.getInstance().getGameDir().resolve("shaderpacks");
+        try (InputStream in = Shaders.class.getResourceAsStream("/galaxy/FileVisuals-Galaxy.zip")) {
+            if (in == null) return false;
+            Files.createDirectories(folder);
+            Path target = folder.resolve("FileVisuals-Galaxy.zip");
+            if (!Files.exists(target)) Files.copy(in, target);
+            return true;
+        } catch (IOException e) {
+            System.err.println("FileVisuals: " + e);
+            return false;
+        }
+    }
+
     private static String find(Pack pack) {
         Path folder = FabricLoader.getInstance().getGameDir().resolve("shaderpacks");
         try (Stream<Path> files = Files.list(folder)) {
@@ -78,6 +95,10 @@ public final class Shaders {
             return;
         }
         boolean enable = !isActive(pack);
+        if (enable && pack.search().equals("filevisuals-galaxy") && !installGalaxy()) {
+            Hud.notify("Не удалось добавить шейдер в shaderpacks.");
+            return;
+        }
         String file = enable ? find(pack) : null;
         if (enable && file == null) {
             Hud.notify("Положи " + pack.name() + " в папку shaderpacks.");

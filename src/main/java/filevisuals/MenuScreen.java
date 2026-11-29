@@ -33,7 +33,8 @@ public class MenuScreen extends Screen {
     private Consumer<String> focusSet;
     private String focusValue = "";
     private int focusMax;
-    private String friendInput = "", inviteInput = "";
+    private String friendInput = "";
+    private boolean creating = false;     // открыто окно "Создать группу"
     private int page = 0;
 
     public MenuScreen() {
@@ -92,6 +93,7 @@ public class MenuScreen extends Screen {
                 page = 0;
                 binding = null;
                 focus = "";
+                creating = false;
             });
         }
         UI.text(ctx, "Настройки", 12, 121, UI.GRAY);
@@ -109,7 +111,11 @@ public class MenuScreen extends Screen {
         UI.text(ctx, TABS[selected], LEFT + 24, 14, UI.TEXT);
 
         switch (selected) {
-            case 0, 1, 2 -> moduleCards(ctx);
+            case 0, 2 -> moduleCards(ctx);
+            case 1 -> {
+                moduleCards(ctx);
+                commands(ctx);
+            }
             case 3 -> configs(ctx);
             case 4 -> friends(ctx);
             case 5 -> waypoints(ctx);
@@ -201,7 +207,8 @@ public class MenuScreen extends Screen {
         Config c = Config.get();
         for (Module m : Module.values()) {
             if (m.tab != selected) continue;
-            int col = columns[0] <= columns[1] ? 0 : 1;
+            // во вкладке Movement справа стоят команды
+            int col = selected == 1 || columns[0] <= columns[1] ? 0 : 1;
             int x = LEFT + col * (HALF + 8), y = columns[col], h = cardHeight(m);
             columns[col] += h + 5;
 
@@ -274,7 +281,6 @@ public class MenuScreen extends Screen {
             boolean online = client.getNetworkHandler() != null && client.getNetworkHandler().getPlayerListEntry(nick) != null;
             UI.round(ctx, LEFT + 8, y + 7, 6, 6, 3, online ? 0xFF55D675 : 0xFF55555C);
             UI.text(ctx, nick, LEFT + 20, y + 6, UI.TEXT);
-            button(ctx, RIGHT - 144, y + 3, 88, "Позвать в Team", () -> Team.invite(nick));
             button(ctx, RIGHT - 52, y + 3, 48, "Убрать", () -> list.remove(nick));
         }
     }
@@ -313,64 +319,99 @@ public class MenuScreen extends Screen {
 
     private void team(DrawContext ctx) {
         Config c = Config.get();
+        if (creating) {
+            createWindow(ctx);
+            return;
+        }
         int x = LEFT, x2 = LEFT + HALF + 8, inner = HALF - 16;
 
-        UI.panel(ctx, x, TOP, HALF, 94, 7, UI.CARD);
-        UI.text(ctx, "Сервер связи", x + 8, TOP + 6, UI.TEXT);
-        field(ctx, "relay", x + 8, TOP + 19, inner, c.relayAddress, "Адрес:порт", false, 80, v -> c.relayAddress = v);
-        field(ctx, "pass", x + 8, TOP + 38, inner, c.relayPassword, "Пароль группы", true, 64, v -> c.relayPassword = v);
-        button(ctx, x + 8, TOP + 58, inner, Team.connected() ? "Отключиться" : "Подключиться",
-                () -> { if (Team.connected()) Team.disconnect(); else Team.connect(); });
-        UI.text(ctx, UI.trim(Team.status, inner), x + 8, TOP + 78, UI.GRAY);
+        UI.panel(ctx, x, TOP, HALF, 130, 7, UI.CARD);
+        UI.text(ctx, "Группа", x + 8, TOP + 6, UI.TEXT);
+        field(ctx, "relay", x + 8, TOP + 19, inner, c.relayAddress, "Адрес сервера связи", false, 80, v -> c.relayAddress = v);
+        field(ctx, "login", x + 8, TOP + 38, inner, c.groupLogin, "Логин группы", false, 24, v -> c.groupLogin = v);
+        field(ctx, "pass", x + 8, TOP + 57, inner, c.groupPassword, "Пароль группы", true, 64, v -> c.groupPassword = v);
+        if (Team.connected()) {
+            button(ctx, x + 8, TOP + 78, inner, "Выйти из группы", Team::disconnect);
+        } else {
+            button(ctx, x + 8, TOP + 78, inner, "Войти в группу", () -> Team.connect(false));
+            button(ctx, x + 8, TOP + 96, inner, "Создать группу", () -> {
+                creating = true;
+                focus = "";
+            });
+        }
+        UI.text(ctx, UI.trim(Team.status, inner), x + 8, TOP + 116, UI.GRAY);
 
-        UI.panel(ctx, x, TOP + 99, HALF, 58, 7, UI.CARD);
-        UI.text(ctx, "Показывать координаты", x + 8, TOP + 107, UI.TEXT);
-        UI.text(ctx, "тиммейту", x + 8, TOP + 118, UI.GRAY);
-        toggle(ctx, x + HALF - 29, TOP + 110, c.shareCoords, () -> c.shareCoords = !c.shareCoords);
-        UI.text(ctx, "Показывать метки", x + 8, TOP + 134, UI.TEXT);
-        toggle(ctx, x + HALF - 29, TOP + 133, c.sharePoints, () -> {
+        UI.panel(ctx, x, TOP + 135, HALF, 58, 7, UI.CARD);
+        UI.text(ctx, "Показывать координаты", x + 8, TOP + 143, UI.TEXT);
+        UI.text(ctx, "тиммейту", x + 8, TOP + 154, UI.GRAY);
+        toggle(ctx, x + HALF - 29, TOP + 146, c.shareCoords, () -> c.shareCoords = !c.shareCoords);
+        UI.text(ctx, "Показывать метки", x + 8, TOP + 172, UI.TEXT);
+        toggle(ctx, x + HALF - 29, TOP + 171, c.sharePoints, () -> {
             c.sharePoints = !c.sharePoints;
             if (!c.sharePoints) Team.stopSharingPoints();
         });
 
         UI.panel(ctx, x2, TOP, HALF, H - TOP - 28, 7, UI.CARD);
-        field(ctx, "invite", x2 + 8, TOP + 6, inner - 52, inviteInput, "Ник игрока", false, 16, v -> inviteInput = v);
-        button(ctx, x2 + HALF - 56, TOP + 6, 48, "Позвать", () -> {
-            if (!inviteInput.isBlank()) Team.invite(inviteInput);
-            inviteInput = "";
-        });
-        int y = TOP + 28;
-        for (String from : Team.invites.stream().limit(3).toList()) {
-            UI.text(ctx, UI.trim("Запрос: " + from, inner), x2 + 8, y, 0xFFFFE08A);
-            button(ctx, x2 + 8, y + 12, inner / 2 - 2, "Принять", () -> Team.answer(from, true));
-            button(ctx, x2 + 10 + inner / 2, y + 12, inner / 2 - 2, "Отклонить", () -> Team.answer(from, false));
-            y += 32;
-        }
-        UI.text(ctx, "Твоя группа:", x2 + 8, y + 2, UI.GRAY);
-        y += 15;
+        UI.text(ctx, "Твоя группа", x2 + 8, TOP + 7, UI.TEXT);
+        int y = TOP + 24;
         if (Team.members.isEmpty()) UI.text(ctx, "пока никого", x2 + 8, y, UI.GRAY);
         for (String member : Team.members) {
-            if (y > H - 62) break;
+            if (y > H - 52) break;
             UI.text(ctx, member, x2 + 8, y, UI.TEXT);
             UI.text(ctx, UI.trim(Team.positions.getOrDefault(member, "координаты скрыты"), inner), x2 + 8, y + 11, UI.GRAY);
             y += 25;
         }
-        if (!Team.members.isEmpty()) button(ctx, x2 + 8, H - 48, inner, "Выйти из группы", Team::leave);
+    }
+
+    private void createWindow(DrawContext ctx) {
+        Config c = Config.get();
+        int w = 220, x = (LEFT + RIGHT - w) / 2, y = TOP + 40;
+        UI.panel(ctx, x, y, w, 120, 9, UI.CARD);
+        UI.center(ctx, "Создать группу", x + w / 2, y + 9, UI.TEXT);
+        field(ctx, "newlogin", x + 12, y + 28, w - 24, c.groupLogin, "Логин группы", false, 24, v -> c.groupLogin = v);
+        field(ctx, "newpass", x + 12, y + 49, w - 24, c.groupPassword, "Пароль группы", true, 64, v -> c.groupPassword = v);
+        UI.center(ctx, "Не используй пароль от игры", x + w / 2, y + 72, UI.GRAY);
+        button(ctx, x + 12, y + 92, 95, "Создать", () -> {
+            creating = false;
+            Team.connect(true);
+        });
+        button(ctx, x + w - 107, y + 92, 95, "Отмена", () -> creating = false);
+    }
+
+    private void commands(DrawContext ctx) {
+        List<Command> list = Config.get().commands;
+        int x = LEFT + HALF + 8, inner = HALF - 16;
+        UI.panel(ctx, x, TOP, HALF, H - TOP - 8, 7, UI.CARD);
+        UI.text(ctx, "Bind commands", x + 8, TOP + 7, UI.TEXT);
+        for (int i = 0; i < list.size(); i++) {
+            Command command = list.get(i);
+            int y = TOP + 22 + i * 38;
+            field(ctx, "cmd" + i, x + 8, y, inner, command.text, "/команда или текст", false, 200, v -> command.text = v);
+            button(ctx, x + 8, y + 18, 70, Keys.name(command.key), () -> binding = key -> {
+                command.key = key;
+                Config.save();
+            });
+            button(ctx, x + HALF - 66, y + 18, 58, "Удалить", () -> {
+                list.remove(command);
+                focus = "";
+            });
+        }
+        if (list.size() < 5) button(ctx, x + 8, H - 28, inner, "Добавить", () -> list.add(new Command()));
     }
 
     private void shaders(DrawContext ctx) {
         Config c = Config.get();
         for (int i = 0; i < Shaders.PACKS.length; i++) {
             Shaders.Pack pack = Shaders.PACKS[i];
-            int y = TOP + i * 62;
-            UI.panel(ctx, LEFT, y, HALF, 57, 7, UI.CARD);
+            int y = TOP + i * 58;
+            UI.panel(ctx, LEFT, y, HALF, 54, 7, UI.CARD);
             UI.text(ctx, pack.title(), LEFT + 8, y + 7, UI.TEXT);
             UI.text(ctx, pack.name(), LEFT + 8, y + 20, UI.GRAY);
             boolean on = Shaders.isActive(pack);
-            button(ctx, LEFT + 8, y + 35, HALF - 16, on ? "Выключить" : "Включить", () -> Shaders.toggle(pack));
+            button(ctx, LEFT + 8, y + 33, HALF - 16, on ? "Выключить" : "Включить", () -> Shaders.toggle(pack));
             if (on) UI.round(ctx, LEFT + HALF - 16, y + 9, 7, 7, 3, 0xFF55D675);
         }
-        if (!Shaders.hasIris()) UI.text(ctx, "Мод Iris не найден", LEFT + 4, TOP + 192, 0xFFFFE08A);
+        if (!Shaders.hasIris()) UI.text(ctx, "Мод Iris не найден", LEFT + 4, H - 20, 0xFFFFE08A);
 
         int x = LEFT + HALF + 8, inner = HALF - 16;
         UI.panel(ctx, x, TOP, HALF, H - TOP - 8, 7, UI.CARD);

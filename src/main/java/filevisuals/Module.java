@@ -2,7 +2,9 @@ package filevisuals;
 
 public enum Module {
     TAPE_MOUSE("Tape Mouse", 0),
+    NO_FRIEND_DAMAGE("No Friend Damage", 0),
     AUTO_SPRINT("Auto Sprint", 1),
+    PVP_SAVE("PvP Save", 1),
     FULL_BRIGHT("FullBright", 2),
     ZOOM("Zoom", 2),
     HUD("HUD", 2),

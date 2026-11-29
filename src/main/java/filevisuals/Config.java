@@ -30,7 +30,9 @@ public class Config {
     public boolean winter = false, winterCover = true, winterRussian = false, winterBlizzard = true, winterSound = true;
     public float winterFlakes = 60, winterFog = 4, winterSanta = 2, winterSnowmen = 2;
 
-    public String relayAddress = "", relayPassword = "";
+    public List<Command> commands = new ArrayList<>();
+
+    public String relayAddress = "", groupLogin = "", groupPassword = "";
     // выключено, пока игрок сам не включит
     public boolean shareCoords = false, sharePoints = false;
 
@@ -74,6 +76,7 @@ public class Config {
         instance = new Config();
         instance.waypoints = old.waypoints;   // метки и друзей не удаляем
         instance.friends = old.friends;
+        instance.commands = old.commands;
         save();
     }
 }
