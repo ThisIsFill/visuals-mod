@@ -96,7 +96,7 @@ public final class KillEffects {
         e.type = type;
         e.target = target;
         if (type == 1) {
-            e.from = target.add(14, 14, 6);
+            e.from = target.add(18, 13, 10);
             droneModel(e);
             sound(target, "block.beacon.activate", 1f, 1.8f);
         } else if (type == 2) {
@@ -158,33 +158,34 @@ public final class KillEffects {
         part(m, e.from, Blocks.SEA_LANTERN, -0.12f, -0.14f, -0.12f, 0.24f, 0.14f, 0.24f);
     }
 
+    // камикадзе: заходит сбоку, зависает, прицеливается и сам влетает в цель
     private static boolean drone(Effect e) {
-        Vec3d above = e.target.add(0, 6, 0);
-        if (e.age <= 40) {   // подлетает
-            double t = e.age / 40.0, smooth = t * t * (3 - 2 * t);
-            move(e.main, e.from.add(above.subtract(e.from).multiply(smooth)));
-            if (e.age % 5 == 0) sound(e.from.add(above.subtract(e.from).multiply(smooth)), "entity.bee.loop", 0.7f, 1.9f);
-        } else if (e.age <= 62) {
-            move(e.main, above.add(0, Math.sin(e.age * 0.5) * 0.12, 0));
+        Vec3d aim = e.target.add(0, 1, 0);
+        Vec3d wait = e.target.add(7, 7, 3);
+        Vec3d at;
+        if (e.age <= 30) {
+            double t = e.age / 30.0, smooth = t * t * (3 - 2 * t);
+            at = e.from.add(wait.subtract(e.from).multiply(smooth));
+        } else if (e.age <= 42) {
+            at = wait.add(0, Math.sin(e.age * 0.9) * 0.15, 0);
+            if (e.age % 4 == 0) sound(at, "block.note_block.bit", 1.2f, 2.0f);
+        } else {
+            double t = Math.min(1.0, (e.age - 42) / 14.0);
+            at = wait.add(aim.subtract(wait).multiply(t * t * t));   // разгоняется
+            particles(ParticleTypes.FLAME, at, 4, 0.12, 0.01);
+            particles(ParticleTypes.LARGE_SMOKE, at, 2, 0.1, 0.01);
         }
-        if (e.age == 50) {   // сбрасывает заряд
-            part(e.extra, above, Blocks.TNT, -0.2f, -0.4f, -0.2f, 0.4f, 0.4f, 0.4f);
-        }
-        if (e.age > 50 && e.age < 62) {
-            double t = (e.age - 50) / 12.0;
-            Vec3d at = above.add(0, -5.4 * t * t, 0);
-            move(e.extra, at);
-            particles(ParticleTypes.SMOKE, at, 2, 0.05, 0.01);
-        }
-        if (e.age == 62) {
-            Props.remove(world, e.extra);
-            explode(e.target.add(0, 0.8, 0));
-        }
-        if (e.age > 62) {    // улетает
-            double t = (e.age - 62) / 30.0;
-            move(e.main, above.add(-12 * t * t, 10 * t * t, -4 * t * t));
-        }
-        return e.age >= 92;
+        // нос повёрнут к цели
+        float yaw = (float) Math.toDegrees(Math.atan2(-(aim.x - at.x), aim.z - at.z));
+        Props.place(e.main, at.x, at.y, at.z, yaw);
+        if (e.age % 5 == 0 && e.age < 56) sound(at, "entity.bee.loop_aggressive", 0.8f, e.age > 42 ? 2.0f : 1.6f);
+        if (e.age < 56) return false;
+        Props.remove(world, e.main);
+        explode(aim);
+        // обломки разлетаются
+        particles(ParticleTypes.ELECTRIC_SPARK, aim, 60, 0.3, 0.7);
+        particles(ParticleTypes.CAMPFIRE_COSY_SMOKE, aim, 18, 0.5, 0.04);
+        return true;
     }
 
     // ---------- луч солнца ----------

@@ -14,6 +14,9 @@ in vec2 uv;
 
 #include "/lib/options.glsl"
 #include "/lib/sky.glsl"
+#if SKY_STYLE == 5
+#include "/lib/winter.glsl"
+#endif
 
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outColor;
@@ -30,6 +33,8 @@ vec3 customSky(vec3 dir) {
     return auroraSky(dir, frameTimeCounter);
 #elif SKY_STYLE == 3
     return sunsetSky(dir, frameTimeCounter);
+#elif SKY_STYLE == 5
+    return winterSky(dir, frameTimeCounter);
 #else
     return starrySky(dir, frameTimeCounter);
 #endif
@@ -109,7 +114,7 @@ vec3 floorEffect(vec3 color, vec3 view, vec3 world, vec3 normal) {
     vec3 n = normalize(vec3(wave * 0.07, 1.0, wave * 0.05));
     vec3 r = reflect(incoming, n);
     vec3 mirror = reflection(view, normalize(mat3(gbufferModelView) * r), r);
-    vec3 wet = pow(max(color, 0.0), vec3(1.25)) * mix(0.72, 0.48, puddle);
+    vec3 wet = pow(max(color, 0.0), vec3(1.10)) * mix(0.94, 0.78, puddle);
     float amount = mix(0.07 + 0.28 * fresnel, 0.34 + 0.58 * fresnel, puddle);
     color = mix(color, mix(wet, mirror, amount), mask);
     color += vec3(0.55, 0.65, 0.75) * wave * 0.07 * mask;
@@ -160,18 +165,29 @@ void main() {
     } else if (depth > 0.56) {   // руку (она очень близко) не трогаем
 #if SKY_STYLE == 1
         float light = dot(color, vec3(0.299, 0.587, 0.114));
-        color *= mix(vec3(0.72, 0.60, 1.10), vec3(1.08, 0.96, 1.05), smoothstep(0.15, 0.75, light));
+        color *= mix(vec3(0.97, 0.92, 1.08), vec3(1.03, 0.99, 1.03), smoothstep(0.15, 0.75, light));
+        // тени подсветлены, чтобы всё было хорошо видно
+        color = pow(max(color, 0.0), vec3(0.84)) + vec3(0.025, 0.012, 0.045) * (1.0 - light);
+#endif
+#if SKY_STYLE == 5
+        color = snowCover(color, world, normal, uv);
+        if (isEyeInWater == 0) color = winterAir(color, dir, length(world));
 #endif
 #if FLOOR_SHIMMER || FLOOR_MODE > 0
         color = floorEffect(color, view, world, normal);
 #endif
 #if SKY_STYLE == 1
         if (isEyeInWater == 0) {
-            float fog = smoothstep(far * 0.35, far * 1.0, length(world));
-            vec3 haze = vec3(0.105, 0.042, 0.185) + vec3(0.30, 0.12, 0.28) * pow(max(dot(dir, SUN_DIR), 0.0), 6.0);
+            float fog = smoothstep(far * 0.70, far * 1.05, length(world)) * 0.75;
+            vec3 haze = vec3(0.17, 0.09, 0.28) + vec3(0.30, 0.12, 0.28) * pow(max(dot(dir, SUN_DIR), 0.0), 6.0);
             color = mix(color, haze, fog);
         }
 #endif
     }
+#if SKY_STYLE == 5
+    if (isEyeInWater == 0 && depth > 0.56) {
+        color = snowfall(color, dir, depth >= 1.0 ? 1000.0 : length(world), frameTimeCounter);
+    }
+#endif
     outColor = vec4(color, 1.0);
 }

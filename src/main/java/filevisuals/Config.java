@@ -40,6 +40,13 @@ public class Config {
     public int stretch = 0;            // растянутый экран
     public int killEffect = 0;         // 0 выкл, 1 дрон, 2 луч солнца, 3 шаровая молния
 
+    public boolean winterShowSanta = true, winterShowSnowmen = true;
+    // что убирает Boost FPS
+    public boolean noTotem = false, noFog = true, noWeather = true, noPlayers = false, noMobs = false, noSunMoon = false;
+    // вкладка Models
+    public boolean models = false, modelsFriends = false;
+    public int modelType = 0;
+
     public String relayAddress = "", groupLogin = "", groupPassword = "";
     // выключено, пока игрок сам не включит
     public boolean shareCoords = false, sharePoints = false;

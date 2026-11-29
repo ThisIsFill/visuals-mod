@@ -101,6 +101,25 @@ vec3 starrySky(vec3 d, float time) {
     return col;
 }
 
+// зимнее небо: светлые сумерки, мягкое сияние и звёзды
+vec3 winterSky(vec3 d, float time) {
+    float h = clamp(d.y, 0.0, 1.0);
+    vec3 col = mix(vec3(0.66, 0.72, 0.84), vec3(0.34, 0.46, 0.70), smoothstep(0.0, 0.30, h));
+    col = mix(col, vec3(0.10, 0.16, 0.36), smoothstep(0.28, 0.9, h));
+    if (d.y > 0.02) {
+        vec2 p = d.xz / (d.y + 0.2);
+        float cloud = smoothstep(0.45, 0.85, fbm(vec3(p * 0.9 + time * 0.012, 2.0)));
+        col = mix(col, vec3(0.70, 0.75, 0.86), cloud * 0.6 * smoothstep(0.02, 0.2, d.y));
+        float curtain = exp(-pow((p.y + sin(p.x * 1.4 + time * 0.1) * 0.6 + 1.0) * 2.2, 2.0));
+        col += vec3(0.10, 0.55, 0.45) * curtain * (0.4 + fbm(vec3(p.x * 6.0, 1.0, time * 0.15))) * smoothstep(0.1, 0.4, d.y) * (1.0 - cloud) * 0.7;
+    }
+    col += vec3(0.9, 0.95, 1.0) * stars(d, 130.0, 0.03, time) * smoothstep(0.3, 0.7, d.y);
+    vec3 moon = normalize(vec3(-0.45, 0.55, 0.70));
+    float md = max(dot(d, moon), 0.0);
+    col += vec3(1.0, 0.97, 0.90) * smoothstep(0.99955, 0.99972, md) + vec3(0.35, 0.42, 0.58) * pow(md, 90.0) * 0.55;
+    return col;
+}
+
 vec3 galaxySky(vec3 d, float time) {
     // чёрная дыра: своя система координат на небе
     vec3 right = normalize(cross(HOLE_DIR, vec3(0.0, 1.0, 0.0)));

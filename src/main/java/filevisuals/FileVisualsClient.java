@@ -71,6 +71,8 @@ public class FileVisualsClient implements ClientModInitializer {
         Winter.tick(client);
         PvpSave.tick(client);
         KillEffects.tick(client);
+        Cosmetics.tick(client);
+        Boost.tick(client);
         if (client.player == null) {
             brightEffect = null;
             return;

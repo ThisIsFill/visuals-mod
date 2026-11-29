@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "filevisuals",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "icon": "assets/filevisuals/icon.png",
   "name": "FileVisuals",
   "description": "Animated menu, opens with Right Shift",

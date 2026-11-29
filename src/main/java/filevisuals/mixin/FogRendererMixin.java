@@ -1,5 +1,6 @@
 package filevisuals.mixin;
 
+import filevisuals.Boost;
 import filevisuals.Winter;
 import net.minecraft.client.render.fog.FogRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,11 +24,11 @@ public class FogRendererMixin {
 
     @ModifyVariable(method = TARGET, at = @At("HEAD"), argsOnly = true, ordinal = 2)
     private float filevisuals$distanceStart(float value) {
-        return Winter.fog(value, 0.15f);
+        return Boost.hidesFog() ? 1_000_000f : Winter.fog(value, 0.15f);
     }
 
     @ModifyVariable(method = TARGET, at = @At("HEAD"), argsOnly = true, ordinal = 3)
     private float filevisuals$distanceEnd(float value) {
-        return Winter.fog(value, 1f);
+        return Boost.hidesFog() ? 1_000_001f : Winter.fog(value, 1f);
     }
 }

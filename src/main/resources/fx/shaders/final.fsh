@@ -16,8 +16,8 @@ void main() {
         vec3 s = texture(colortex0, uv + vec2(cos(a), sin(a)) * radius * px * viewHeight / 720.0).rgb;
         glow += max(s - 0.62, 0.0);
     }
-    color += glow / 24.0 * 0.85;
+    color += glow / 24.0 * 0.45;
     vec2 c = uv - 0.5;
-    color *= 1.0 - dot(c, c) * 0.35;
+    color *= 1.0 - dot(c, c) * 0.10;
     outColor = vec4(color, 1.0);
 }

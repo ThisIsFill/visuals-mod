@@ -92,6 +92,10 @@ public final class Shaders {
             Hud.notify("Нет файла " + pack.name() + ". Нажми «Открыть папку».");
             return;
         }
+        if (enable && Config.get().winter) {
+            Config.get().winter = false;
+            if (Config.get().skyStyle == 5) Config.get().skyStyle = 0;
+        }
         if (use(file)) {
             Hud.notify(enable ? "Включён " + pack.title().toLowerCase(Locale.ROOT) + "." : "Шейдер выключен.");
         }
@@ -112,6 +116,45 @@ public final class Shaders {
             Util.getOperatingSystem().open(folder());
         } catch (IOException e) {
             Hud.notify("Не удалось открыть папку.");
+        }
+    }
+
+    // ---------- «Меньше лагов» для чужих шейдеров ----------
+
+    // Включает у Lumenite его собственный самый лёгкий профиль. Второе нажатие возвращает настройки.
+    public static void lessLag() {
+        if (!hasIris()) {
+            Hud.notify("Нужен мод Iris.");
+            return;
+        }
+        String file = find(PACKS[2]);
+        if (file == null) {
+            Hud.notify("Сначала положи Lumenite в shaderpacks.");
+            return;
+        }
+        Path settings = folder().resolve(file + ".txt");
+        Path backup = folder().resolve(file + ".fv-backup");
+        try {
+            boolean restore = Files.exists(backup);
+            if (restore) {
+                if (Files.size(backup) == 0) Files.deleteIfExists(settings);
+                else Files.copy(backup, settings, StandardCopyOption.REPLACE_EXISTING);
+                Files.delete(backup);
+            } else {
+                String options = LagProfile.read(folder().resolve(file));
+                if (options.isEmpty()) {
+                    Hud.notify("В этом Lumenite нет лёгкого профиля.");
+                    return;
+                }
+                if (Files.exists(settings)) Files.copy(settings, backup);
+                else Files.createFile(backup);
+                Files.writeString(settings, options);
+            }
+            if (active().equals(file)) use(file);
+            Hud.notify(restore ? "Настройки Lumenite возвращены." : "Lumenite: включён лёгкий профиль.");
+        } catch (IOException e) {
+            System.err.println("FileVisuals: " + e);
+            Hud.notify("Не удалось изменить настройки шейдера.");
         }
     }
 
@@ -136,7 +179,27 @@ public final class Shaders {
     // ---------- свой шейдер: галактика и атмосферный пол ----------
 
     private static final String FX = "FileVisuals-FX";
-    private static final String[] FX_FILES = {"composite.vsh", "composite.fsh", "final.vsh", "final.fsh", "lib/sky.glsl"};
+    private static final String[] FX_FILES = {"composite.vsh", "composite.fsh", "final.vsh", "final.fsh", "lib/sky.glsl",
+            "lib/winter.glsl"};
+    // только для новогоднего режима: они передают шейдеру, где блок стоит под открытым небом
+    private static final String[] WINTER_FILES = winterFiles();
+
+    private static String[] winterFiles() {
+        String[] kinds = {"terrain", "water", "entities", "block"};
+        String[] out = new String[kinds.length * 2];
+        for (int i = 0; i < kinds.length; i++) {
+            out[i * 2] = "gbuffers_" + kinds[i] + ".vsh";
+            out[i * 2 + 1] = "gbuffers_" + kinds[i] + ".fsh";
+        }
+        return out;
+    }
+
+    private static void copy(String resource, Path target) throws IOException {
+        try (InputStream in = Shaders.class.getResourceAsStream(resource)) {
+            if (in == null) throw new IOException("нет файла " + resource);
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
 
     public static boolean fxActive() {
         return active().equals(FX);
@@ -148,12 +211,32 @@ public final class Shaders {
         c.floorShimmer = c.floorRain = c.floorIce = false;
     }
 
+    // новогодний режим: вместе с Iris включает свой зимний шейдер
+    public static void toggleWinter() {
+        Config c = Config.get();
+        c.winter = !c.winter;
+        Hud.notify((c.winter ? "Вы включили функцию " : "Вы выключили функцию ") + "Новогодний шейдер.");
+        if (!hasIris()) {
+            if (c.winter) Hud.notify("Без Iris будет только простая метель.");
+            return;
+        }
+        if (c.winter) {
+            clearFx();
+            c.skyStyle = 5;
+            applyFx();
+        } else if (c.skyStyle == 5) {
+            c.skyStyle = 0;
+            applyFx();
+        }
+    }
+
     public static void setSky(int style) {
         if (!hasIris()) {
             Hud.notify("Для неба нужен мод Iris.");
             return;
         }
         if (!fxActive()) clearFx();
+        if (style != 0) Config.get().winter = false;
         Config.get().skyStyle = style;
         applyFx();
     }
@@ -166,6 +249,10 @@ public final class Shaders {
         }
         Config c = Config.get();
         if (!fxActive()) clearFx();
+        if (c.skyStyle == 5) {      // на снегу пол не рисуется
+            c.skyStyle = 0;
+            c.winter = false;
+        }
         if (kind == 1) {
             c.floorShimmer = !c.floorShimmer;
         } else if (kind == 2) {
@@ -192,17 +279,21 @@ public final class Shaders {
                 + "#define FLOOR_SHIMMER " + (c.floorShimmer ? 1 : 0) + "\n"
                 + "#define FLOOR_MODE " + (c.floorRain ? 1 : c.floorIce ? 2 : 0) + "\n"
                 + String.format(Locale.ROOT, "#define SHIMMER_COLOR vec3(%.3f, %.3f, %.3f)\n",
-                ((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f);
+                ((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f)
+                + "#define SNOW_COVER " + (c.winterCover ? 1 : 0) + "\n"
+                + "#define RUSSIAN_SNOW " + (c.winterRussian ? 1 : 0) + "\n"
+                + "#define BLIZZARD " + (c.winterBlizzard ? 1 : 0) + "\n"
+                + "#define SNOW_AMOUNT " + Math.clamp(Math.round(c.winterFlakes), 1, 100) + "\n"
+                + "#define WINTER_FOG " + Math.clamp(Math.round(c.winterFog), 1, 10) + "\n";
         // своё небо прячет обычные солнце, луну и облака
         String properties = c.skyStyle > 0 ? "clouds=off\nsun=false\nmoon=false\nstars=false\n" : "";
         Path shaders = folder().resolve(FX).resolve("shaders");
         try {
             Files.createDirectories(shaders.resolve("lib"));
-            for (String name : FX_FILES) {
-                try (InputStream in = Shaders.class.getResourceAsStream("/fx/shaders/" + name)) {
-                    if (in == null) throw new IOException("нет файла " + name);
-                    Files.copy(in, shaders.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-                }
+            for (String name : FX_FILES) copy("/fx/shaders/" + name, shaders.resolve(name));
+            for (String name : WINTER_FILES) {
+                if (c.skyStyle == 5) copy("/fx/winter/" + name, shaders.resolve(name));
+                else Files.deleteIfExists(shaders.resolve(name));
             }
             Files.writeString(shaders.resolve("lib/options.glsl"), options);
             Files.writeString(shaders.resolve("shaders.properties"), properties);

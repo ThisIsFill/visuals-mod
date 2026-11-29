@@ -15,8 +15,8 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 public class MenuScreen extends Screen {
-    private static final String[] TABS = {"Combat", "Movement", "Visuals", "Configs", "Friends", "WayPoints", "Team", "Shaders"};
-    private static final int W = 480, H = 290, SIDE = 118;
+    private static final String[] TABS = {"Combat", "Movement", "Visuals", "Configs", "Friends", "WayPoints", "Team", "Shaders", "Models"};
+    private static final int W = 480, H = 310, SIDE = 118;
     private static final int LEFT = SIDE + 10, RIGHT = W - 10, TOP = 36, HALF = (RIGHT - LEFT - 8) / 2;
     private static final long GROW_MS = 150;
     private static int selected = 0;
@@ -34,8 +34,8 @@ public class MenuScreen extends Screen {
     private String focusValue = "";
     private int focusMax;
     private String friendInput = "";
-    private int visualsPage = 0;          // страницы вкладки Visuals
-    private static final String[] PAGES = {"Функции", "Atmospheric Floor", "Custom Sky", "Эффекты и экран"};
+    private static int visualsPage = 0;   // страница Visuals запоминается
+    private static final String[] PAGES = {"Функции", "Atmospheric Floor", "Custom Sky", "Эффекты и экран", "Boost FPS"};
     private boolean creating = false;     // открыто окно "Создать группу"
     private int page = 0;
 
@@ -96,7 +96,6 @@ public class MenuScreen extends Screen {
                 binding = null;
                 focus = "";
                 creating = false;
-                visualsPage = 0;
             });
         }
         UI.text(ctx, "Настройки", 12, 121, UI.GRAY);
@@ -125,6 +124,7 @@ public class MenuScreen extends Screen {
                     case 1 -> atmosphericFloor(ctx);
                     case 2 -> customSky(ctx);
                     case 3 -> extras(ctx);
+                    case 4 -> boostOptions(ctx);
                     default -> moduleCards(ctx);
                 }
             }
@@ -136,7 +136,8 @@ public class MenuScreen extends Screen {
             case 4 -> friends(ctx);
             case 5 -> waypoints(ctx);
             case 6 -> team(ctx);
-            default -> shaders(ctx);
+            case 7 -> shaders(ctx);
+            default -> models(ctx);
         }
 
         if (binding != null) {
@@ -147,7 +148,7 @@ public class MenuScreen extends Screen {
     }
 
     private static int iconOf(int tab) {
-        return tab == 7 ? 9 : tab;
+        return tab == 7 ? 9 : tab == 8 ? 10 : tab;
     }
 
     // ---------- элементы ----------
@@ -517,25 +518,82 @@ public class MenuScreen extends Screen {
             button(ctx, LEFT + 8, y + 33, HALF - 16, on ? "Выключить" : "Включить", () -> Shaders.toggle(pack));
             if (on) UI.round(ctx, LEFT + HALF - 16, y + 9, 7, 7, 3, 0xFF55D675);
         }
-        button(ctx, LEFT, H - 25, HALF, Shaders.hasIris() ? "Открыть папку shaderpacks" : "Нет Iris. Открыть папку",
-                Shaders::openFolder);
+        int half = (HALF - 4) / 2;
+        button(ctx, LEFT, H - 25, half, "Папка паков", Shaders::openFolder);
+        button(ctx, LEFT + half + 4, H - 25, half, "Меньше лагов", Shaders::lessLag);
 
         int x = LEFT + HALF + 8, inner = HALF - 16;
         UI.panel(ctx, x, TOP, HALF, H - TOP - 8, 7, UI.CARD);
         UI.text(ctx, "Новогодний шейдер", x + 8, TOP + 7, UI.TEXT);
-        toggle(ctx, x + HALF - 29, TOP + 5, c.winter, () -> {
-            c.winter = !c.winter;
-            Hud.notify((c.winter ? "Вы включили функцию " : "Вы выключили функцию ") + "Новогодний шейдер.");
+        toggle(ctx, x + HALF - 29, TOP + 5, c.winter, Shaders::toggleWinter);
+        option(ctx, x, TOP + 22, "Снег на всех блоках", c.winterCover, () -> winterOption(() -> c.winterCover = !c.winterCover));
+        option(ctx, x, TOP + 36, "Русский снег", c.winterRussian, () -> winterOption(() -> c.winterRussian = !c.winterRussian));
+        option(ctx, x, TOP + 50, "Метель", c.winterBlizzard, () -> winterOption(() -> c.winterBlizzard = !c.winterBlizzard));
+        option(ctx, x, TOP + 64, "Звук метели", c.winterSound, () -> c.winterSound = !c.winterSound);
+        option(ctx, x, TOP + 78, "Деды Морозы", c.winterShowSanta, () -> c.winterShowSanta = !c.winterShowSanta);
+        option(ctx, x, TOP + 92, "Снеговики", c.winterShowSnowmen, () -> c.winterShowSnowmen = !c.winterShowSnowmen);
+        slider(ctx, x + 8, TOP + 110, inner, "Густота снега", c.winterFlakes, 1, 100, v -> c.winterFlakes = v);
+        slider(ctx, x + 8, TOP + 134, inner, "Туман", c.winterFog, 1, 10, v -> c.winterFog = v);
+        slider(ctx, x + 8, TOP + 158, inner, "Дед Мороз в минуту", c.winterSanta, 1, 10, v -> c.winterSanta = v);
+        slider(ctx, x + 8, TOP + 182, inner, "Снеговики в чанке", c.winterSnowmen, 1, 10, v -> c.winterSnowmen = v);
+        button(ctx, x + 8, TOP + 208, inner, "Применить снег и туман", () -> {
+            if (Winter.usesShader()) Shaders.applyFx();
+            else Hud.notify("Сначала включи новогодний шейдер.");
         });
-        option(ctx, x, TOP + 24, "Снег на земле", c.winterCover, () -> c.winterCover = !c.winterCover);
-        option(ctx, x, TOP + 39, "Русский снег", c.winterRussian, () -> c.winterRussian = !c.winterRussian);
-        option(ctx, x, TOP + 54, "Метель", c.winterBlizzard, () -> c.winterBlizzard = !c.winterBlizzard);
-        option(ctx, x, TOP + 69, "Звук метели", c.winterSound, () -> c.winterSound = !c.winterSound);
-        slider(ctx, x + 8, TOP + 88, inner, "Снежинки в минуту", c.winterFlakes, 1, 100, v -> c.winterFlakes = v);
-        slider(ctx, x + 8, TOP + 113, inner, "Туман", c.winterFog, 1, 10, v -> c.winterFog = v);
-        slider(ctx, x + 8, TOP + 138, inner, "Дед Мороз в минуту", c.winterSanta, 1, 10, v -> c.winterSanta = v);
-        slider(ctx, x + 8, TOP + 163, inner, "Снеговики в чанке", c.winterSnowmen, 1, 10, v -> c.winterSnowmen = v);
-        UI.text(ctx, UI.trim("Много снеговиков снижает FPS", inner), x + 8, TOP + 192, UI.GRAY);
+        UI.text(ctx, UI.trim("Снеговиков рядом максимум 16", inner), x + 8, TOP + 232, UI.GRAY);
+    }
+
+    // эти настройки зашиты в шейдер, поэтому после них он перезагружается
+    private void winterOption(Runnable change) {
+        change.run();
+        if (Winter.usesShader()) Shaders.applyFx();
+    }
+
+    private void boostOptions(DrawContext ctx) {
+        Config c = Config.get();
+        UI.panel(ctx, LEFT, TOP, RIGHT - LEFT, 190, 7, UI.CARD);
+        UI.text(ctx, "Boost FPS", LEFT + 10, TOP + 9, UI.TEXT);
+        toggle(ctx, RIGHT - 32, TOP + 7, Module.BOOST_FPS.enabled(), Module.BOOST_FPS::toggle);
+        UI.text(ctx, "Что убрать:", LEFT + 10, TOP + 27, UI.GRAY);
+        boostRow(ctx, 0, "Звуки и частицы тотемов", c.noTotem, () -> c.noTotem = !c.noTotem);
+        boostRow(ctx, 1, "Туман вдали", c.noFog, () -> c.noFog = !c.noFog);
+        boostRow(ctx, 2, "Дождь и молнии", c.noWeather, () -> c.noWeather = !c.noWeather);
+        boostRow(ctx, 3, "Игроков", c.noPlayers, () -> c.noPlayers = !c.noPlayers);
+        boostRow(ctx, 4, "Мобов и животных", c.noMobs, () -> c.noMobs = !c.noMobs);
+        boostRow(ctx, 5, "Солнце и луну", c.noSunMoon, () -> c.noSunMoon = !c.noSunMoon);
+        UI.text(ctx, "Пока Boost FPS включён: прорисовка не больше 8 чанков,", LEFT + 4, TOP + 199, UI.GRAY);
+        UI.text(ctx, "без облаков и теней, минимум частиц, без VSync.", LEFT + 4, TOP + 212, UI.GRAY);
+        UI.text(ctx, "Скрытых игроков не видно на экране, но они рядом!", LEFT + 4, TOP + 231, 0xFFFFE08A);
+    }
+
+    private void boostRow(DrawContext ctx, int row, String label, boolean on, Runnable action) {
+        int y = TOP + 44 + row * 23;
+        UI.text(ctx, label, LEFT + 10, y + 2, UI.TEXT);
+        toggle(ctx, RIGHT - 32, y, on, action);
+    }
+
+    private void models(DrawContext ctx) {
+        Config c = Config.get();
+        UI.panel(ctx, LEFT, TOP, RIGHT - LEFT, 54, 7, UI.CARD);
+        UI.text(ctx, "Включить модели", LEFT + 10, TOP + 11, UI.TEXT);
+        toggle(ctx, RIGHT - 32, TOP + 9, c.models, () -> c.models = !c.models);
+        UI.text(ctx, "Модели для друзей", LEFT + 10, TOP + 33, UI.TEXT);
+        toggle(ctx, RIGHT - 32, TOP + 31, c.modelsFriends, () -> c.modelsFriends = !c.modelsFriends);
+        String[] notes = {"Добрый толстый", "Ребёнок с цветами", "Снежный дух"};
+        int w = (RIGHT - LEFT - 12) / 3;
+        for (int i = 0; i < Cosmetics.NAMES.length; i++) {
+            int type = i, x = LEFT + i * (w + 6), y = TOP + 62;
+            boolean chosen = c.modelType == i;
+            UI.panel(ctx, x, y, w, 80, 7, UI.CARD);
+            UI.center(ctx, UI.trim(Cosmetics.NAMES[i], w - 8), x + w / 2, y + 14, UI.TEXT);
+            UI.center(ctx, UI.trim(notes[i], w - 8), x + w / 2, y + 32, UI.GRAY);
+            button(ctx, x + 8, y + 56, w - 16, chosen ? "Выбрано" : "Выбрать", () -> c.modelType = type);
+            if (chosen) UI.round(ctx, x + w - 15, y + 6, 7, 7, 3, 0xFF55D675);
+        }
+        UI.text(ctx, "Модели видишь только ты, другие игроки их не видят.", LEFT + 4, TOP + 156, UI.GRAY);
+        UI.text(ctx, "Свою модель видно в виде от 3-го лица (F5).", LEFT + 4, TOP + 171, UI.GRAY);
+        UI.text(ctx, "Друзья берутся из вкладки Friends (до 48 блоков).", LEFT + 4, TOP + 186, UI.GRAY);
+        UI.text(ctx, "Невидимые игроки не показываются.", LEFT + 4, TOP + 201, UI.GRAY);
     }
 
     private void option(DrawContext ctx, int x, int y, String label, boolean on, Runnable action) {

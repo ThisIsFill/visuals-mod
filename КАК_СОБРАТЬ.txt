@@ -2,7 +2,7 @@
 1. Установи JDK 21 и Gradle 9.2.1.
 2. Распакуй архив, открой командную строку в папке FileVisuals.
 3. Напиши: gradle build
-4. Готовый мод: build/libs/filevisuals-2.4.0.jar (не тот, что с -sources).
+4. Готовый мод: build/libs/filevisuals-2.5.0.jar (не тот, что с -sources).
 
 СБОРКА ЧЕРЕЗ GITHUB (ничего не надо устанавливать)
 1. Создай репозиторий на github.com.
