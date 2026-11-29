@@ -6,6 +6,8 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Util;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
@@ -93,6 +95,42 @@ public final class Winter {
         }
     }
 
+    private static float storm = 0f;
+    private static long lastFrame = 0;
+
+    // Метель на экране: белая дымка и летящий снег. Под крышей плавно стихает.
+    public static void drawBlizzard(DrawContext ctx) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        Config c = Config.get();
+        long now = Util.getMeasuringTimeMs();
+        float passed = Math.min(0.1f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        boolean outside = c.winter && c.winterBlizzard && mc.player != null && mc.world != null
+                && mc.player.getEyePos().y >= mc.world.getTopY(Heightmap.Type.MOTION_BLOCKING,
+                mc.player.getBlockX(), mc.player.getBlockZ());
+        storm = Math.clamp(storm + (outside ? passed : -passed) * 1.5f, 0f, 1f);
+        if (storm <= 0f || !c.winter) return;
+        int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+        float time = (now % 1_000_000L) / 1000f;
+        float gust = 0.75f + 0.25f * (float) Math.sin(time * 0.9f);   // порывы ветра
+        ctx.fill(0, 0, w, h, (int) (34 * storm * gust) << 24 | 0xDCE8F5);
+        for (int i = 0; i < 520; i++) {
+            Random r = new Random(i * 7919L);
+            float depth = r.nextFloat();   // дальние мельче и медленнее
+            float speed = 90 + depth * 330;
+            float x = (r.nextFloat() * (w + 40) + time * speed + (float) Math.sin(time * 2.6f + i) * 5) % (w + 40) - 20;
+            float y = (r.nextFloat() * (h + 40) + time * speed * 0.42f + (float) Math.sin(time * 1.7f + i * 2) * 7) % (h + 40) - 20;
+            int length = 1 + (int) (depth * depth * 7 * gust);
+            int size = depth > 0.9f ? 2 : 1;
+            int color = (int) ((70 + 165 * depth) * storm) << 24 | 0xFFFFFF;
+            // хвост наклонён по ветру
+            for (int k = 0; k < length; k += 2) {
+                int px = (int) x - k, py = (int) y - k * 2 / 5;
+                ctx.fill(px, py, px + 2, py + size, color);
+            }
+        }
+    }
+
     private static void soundTick(MinecraftClient mc, boolean wanted) {
         if (wanted && (sound == null || !mc.getSoundManager().isPlaying(sound))) {
             if (sound != null && ticks % 40 != 0) return;
@@ -111,7 +149,7 @@ public final class Winter {
             flakes--;
             flake(mc, 7, 0.0);
         }
-        // метель: отдельный плотный снег с ветром
+        // метель: крупные хлопья рядом. true, true = видны и при минимуме частиц
         if (c.winterBlizzard) {
             for (int i = 0; i < 12; i++) flake(mc, 16, 0.35);
         }
@@ -123,7 +161,7 @@ public final class Winter {
         double y = mc.player.getY() + 1 + RANDOM.nextDouble() * 6;
         // под крышей снег не идёт
         if (y < world.getTopY(Heightmap.Type.MOTION_BLOCKING, (int) Math.floor(x), (int) Math.floor(z))) return;
-        world.addParticleClient(ParticleTypes.SNOWFLAKE, x, y, z, wind, -0.08, wind * 0.4);
+        world.addParticleClient(ParticleTypes.SNOWFLAKE, true, true, x, y, z, wind, -0.08, wind * 0.4);
     }
 
     private static DisplayEntity.BlockDisplayEntity spawn(double x, double y, double z, Part part) {

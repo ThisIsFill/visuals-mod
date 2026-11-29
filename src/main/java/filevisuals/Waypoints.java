@@ -91,7 +91,7 @@ public final class Waypoints {
             Vec3d d = new Vec3d(w.x + 0.5 - eye.x, w.y + 1.2 - eye.y, w.z + 0.5 - eye.z);
             double depth = d.dotProduct(forward);
             if (depth < 0.1) continue;
-            int x = (int) (sw / 2.0 + d.dotProduct(right) / depth * focal);
+            int x = (int) (sw / 2.0 + d.dotProduct(right) / depth * focal * Stretch.factor());
             int py = (int) (sh / 2.0 - d.dotProduct(up) / depth * focal);
             if (x < 0 || x > sw || py < 0 || py > sh) continue;
             String label = w.name + " · " + distance(w);

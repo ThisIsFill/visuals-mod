@@ -38,6 +38,12 @@ public final class UI {
         text(ctx, s, x - width(s) / 2, y, color);
     }
 
+    private static final Style LOGO = Style.EMPTY.withFont(new StyleSpriteSource.Font(Identifier.of("filevisuals", "logo")));
+
+    public static void logo(DrawContext ctx, int x, int y) {
+        ctx.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("\ue100").setStyle(LOGO), x, y, 0xFFFFFFFF, false);
+    }
+
     public static void icon(DrawContext ctx, int index, int x, int y, int color) {
         Text t = Text.literal(String.valueOf((char) (0xE000 + index))).setStyle(ICONS);
         ctx.drawText(MinecraftClient.getInstance().textRenderer, t, x, y, color, false);

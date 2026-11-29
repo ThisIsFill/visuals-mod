@@ -122,6 +122,7 @@ public final class Hud {
     public static void render(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.options.hudHidden) return;
+        Winter.drawBlizzard(ctx);   // под всеми мини-меню
         if (!(mc.currentScreen instanceof HudEditScreen)) {
             Waypoints.render(ctx);
             drawPanels(ctx, false);

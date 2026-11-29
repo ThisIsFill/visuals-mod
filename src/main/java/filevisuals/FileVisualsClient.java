@@ -57,6 +57,7 @@ public class FileVisualsClient implements ClientModInitializer {
                 return ActionResult.FAIL;
             }
             PvpSave.startCombat();
+            KillEffects.hit((PlayerEntity) entity);
             return ActionResult.PASS;
         });
     }
@@ -69,6 +70,7 @@ public class FileVisualsClient implements ClientModInitializer {
         Team.tick(client);
         Winter.tick(client);
         PvpSave.tick(client);
+        KillEffects.tick(client);
         if (client.player == null) {
             brightEffect = null;
             return;

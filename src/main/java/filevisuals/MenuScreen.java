@@ -34,6 +34,8 @@ public class MenuScreen extends Screen {
     private String focusValue = "";
     private int focusMax;
     private String friendInput = "";
+    private int visualsPage = 0;          // страницы вкладки Visuals
+    private static final String[] PAGES = {"Функции", "Atmospheric Floor", "Custom Sky", "Эффекты и экран"};
     private boolean creating = false;     // открыто окно "Создать группу"
     private int page = 0;
 
@@ -78,8 +80,8 @@ public class MenuScreen extends Screen {
         UI.round(ctx, 1, 1, SIDE, H - 2, 10, UI.SIDE);
         ctx.fill(SIDE, 1, SIDE + 1, H - 1, UI.LINE);
 
-        UI.icon(ctx, 7, 12, 13, UI.TEXT);
-        UI.text(ctx, "FileVisuals", 26, 13, UI.TEXT);
+        UI.logo(ctx, 9, 11);
+        UI.text(ctx, "FileVisuals", 32, 13, UI.TEXT);
         UI.text(ctx, "Разделы", 12, 38, UI.GRAY);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
@@ -94,6 +96,7 @@ public class MenuScreen extends Screen {
                 binding = null;
                 focus = "";
                 creating = false;
+                visualsPage = 0;
             });
         }
         UI.text(ctx, "Настройки", 12, 121, UI.GRAY);
@@ -111,7 +114,20 @@ public class MenuScreen extends Screen {
         UI.text(ctx, TABS[selected], LEFT + 24, 14, UI.TEXT);
 
         switch (selected) {
-            case 0, 2 -> moduleCards(ctx);
+            case 0 -> moduleCards(ctx);
+            case 2 -> {
+                int next = (visualsPage + 1) % PAGES.length;
+                button(ctx, RIGHT - 124, 11, 120, PAGES[next] + " >", () -> {
+                    visualsPage = next;
+                    focus = "";
+                });
+                switch (visualsPage) {
+                    case 1 -> atmosphericFloor(ctx);
+                    case 2 -> customSky(ctx);
+                    case 3 -> extras(ctx);
+                    default -> moduleCards(ctx);
+                }
+            }
             case 1 -> {
                 moduleCards(ctx);
                 commands(ctx);
@@ -399,6 +415,94 @@ public class MenuScreen extends Screen {
         if (list.size() < 5) button(ctx, x + 8, H - 28, inner, "Добавить", () -> list.add(new Command()));
     }
 
+    private void customSky(DrawContext ctx) {
+        Config c = Config.get();
+        String[] titles = {"Galaxy", "Aurora", "Sunset", "Starry Night"};
+        String[] notes = {"Чёрная дыра и солнце", "Северное сияние", "Розовый закат и облака", "Звёзды и метеоры"};
+        for (int i = 0; i < 4; i++) {
+            int style = i + 1, x = LEFT + i % 2 * (HALF + 8), y = TOP + i / 2 * 66;
+            boolean on = Shaders.fxActive() && c.skyStyle == style;
+            UI.panel(ctx, x, y, HALF, 60, 7, UI.CARD);
+            UI.text(ctx, titles[i], x + 8, y + 8, UI.TEXT);
+            UI.text(ctx, UI.trim(notes[i], HALF - 16), x + 8, y + 22, UI.GRAY);
+            button(ctx, x + 8, y + 39, HALF - 16, on ? "Выключить" : "Включить", () -> Shaders.setSky(on ? 0 : style));
+            if (on) UI.round(ctx, x + HALF - 16, y + 9, 7, 7, 3, 0xFF55D675);
+        }
+        UI.text(ctx, "Нужен Iris. Небо можно совмещать с Atmospheric Floor.", LEFT + 4, TOP + 140, UI.GRAY);
+    }
+
+    private void extras(DrawContext ctx) {
+        Config c = Config.get();
+        UI.panel(ctx, LEFT, TOP, HALF, 150, 7, UI.CARD);
+        UI.text(ctx, "Эффект убийства", LEFT + 8, TOP + 8, UI.TEXT);
+        for (int i = 0; i < KillEffects.NAMES.length; i++) {
+            int type = i, y = TOP + 24 + i * 20;
+            button(ctx, LEFT + 8, y, HALF - 16, KillEffects.NAMES[i], () -> c.killEffect = type);
+            if (c.killEffect == type) UI.round(ctx, LEFT + 14, y + 5, 5, 5, 2, 0xFF55D675);
+        }
+        button(ctx, LEFT + 8, TOP + 126, HALF - 16, "Показать пример", () -> {
+            if (c.killEffect == 0) {
+                Hud.notify("Сначала выбери эффект.");
+                return;
+            }
+            close();
+            KillEffects.preview();
+        });
+
+        int x = LEFT + HALF + 8;
+        UI.panel(ctx, x, TOP, HALF, 80, 7, UI.CARD);
+        UI.text(ctx, "Растянутый экран", x + 8, TOP + 8, UI.TEXT);
+        button(ctx, x + 8, TOP + 28, HALF - 16, Stretch.NAMES[Math.floorMod(c.stretch, Stretch.NAMES.length)],
+                () -> c.stretch = (c.stretch + 1) % Stretch.NAMES.length);
+        UI.text(ctx, "Растягивает только мир.", x + 8, TOP + 52, UI.GRAY);
+        UI.text(ctx, "Меню и HUD не меняются.", x + 8, TOP + 65, UI.GRAY);
+    }
+
+    private void atmosphericFloor(DrawContext ctx) {
+        Config c = Config.get();
+        boolean active = Shaders.fxActive();
+        String[] titles = {"Shimmer", "After Rain", "Ice"};
+        String[] notes = {"Цветные волны по полу", "Мокрый пол, лужи, капли", "Лёд с трещинами и искрами"};
+        boolean[] on = {active && c.floorShimmer, active && c.floorRain, active && c.floorIce};
+        for (int i = 0; i < 3; i++) {
+            int kind = i + 1, y = TOP + i * 44;
+            UI.panel(ctx, LEFT, y, HALF, 40, 7, UI.CARD);
+            UI.text(ctx, titles[i], LEFT + 8, y + 8, UI.TEXT);
+            UI.text(ctx, UI.trim(notes[i], HALF - 16), LEFT + 8, y + 23, UI.GRAY);
+            toggle(ctx, LEFT + HALF - 29, y + 6, on[i], () -> Shaders.toggleFloor(kind));
+        }
+        UI.text(ctx, "Можно: Shimmer + After Rain", LEFT + 4, TOP + 140, UI.GRAY);
+        UI.text(ctx, "или Shimmer + Ice", LEFT + 4, TOP + 153, UI.GRAY);
+        if (!Shaders.hasIris()) UI.text(ctx, "Мод Iris не найден", LEFT + 4, TOP + 172, 0xFFFFE08A);
+
+        int x = LEFT + HALF + 8, inner = HALF - 16;
+        UI.panel(ctx, x, TOP, HALF, 150, 7, UI.CARD);
+        UI.text(ctx, "Цвет переливания", x + 8, TOP + 8, UI.TEXT);
+        String[] colors = {"A659FF", "35C8FF", "FF4FA8", "45F09A", "FFB347", "FF4F4F"};
+        for (int i = 0; i < colors.length; i++) {
+            String hex = colors[i];
+            int cx = x + 10 + i * ((inner - 4) / 6), cy = TOP + 25;
+            if (hex.equalsIgnoreCase(c.shimmerColor)) UI.round(ctx, cx - 2, cy - 2, 20, 20, 10, 0xFFFFFFFF);
+            UI.round(ctx, cx, cy, 16, 16, 8, 0xFF000000 | Integer.parseInt(hex, 16));
+            click(cx, cy, 16, 16, () -> {
+                c.shimmerColor = hex;
+                if (Shaders.fxActive()) Shaders.applyFx();
+            });
+        }
+        UI.text(ctx, "Свой цвет, код RRGGBB:", x + 8, TOP + 52, UI.GRAY);
+        field(ctx, "hex", x + 8, TOP + 65, inner - 26, c.shimmerColor, "A659FF", false, 6,
+                v -> c.shimmerColor = v.replaceAll("[^0-9a-fA-F]", ""));
+        if (c.shimmerColor.matches("[0-9a-fA-F]{6}")) {
+            UI.round(ctx, x + HALF - 22, TOP + 66, 14, 14, 7, 0xFF000000 | Integer.parseInt(c.shimmerColor, 16));
+        }
+        button(ctx, x + 8, TOP + 88, inner, "Применить цвет", () -> {
+            if (!c.shimmerColor.matches("[0-9a-fA-F]{6}")) Hud.notify("Нужно 6 символов: 0-9 и A-F.");
+            else if (Shaders.fxActive()) Shaders.applyFx();
+        });
+        UI.text(ctx, "Пол работает на шейдере", x + 8, TOP + 112, UI.GRAY);
+        UI.text(ctx, "FileVisuals (и с Galaxy).", x + 8, TOP + 125, UI.GRAY);
+    }
+
     private void shaders(DrawContext ctx) {
         Config c = Config.get();
         for (int i = 0; i < Shaders.PACKS.length; i++) {
@@ -406,12 +510,15 @@ public class MenuScreen extends Screen {
             int y = TOP + i * 58;
             UI.panel(ctx, LEFT, y, HALF, 54, 7, UI.CARD);
             UI.text(ctx, pack.title(), LEFT + 8, y + 7, UI.TEXT);
-            UI.text(ctx, pack.name(), LEFT + 8, y + 20, UI.GRAY);
+            boolean found = Shaders.installed(pack);
+            UI.text(ctx, UI.trim(found ? pack.name() : pack.name() + ": нет файла", HALF - 16), LEFT + 8, y + 20,
+                    found ? UI.GRAY : 0xFFFFE08A);
             boolean on = Shaders.isActive(pack);
             button(ctx, LEFT + 8, y + 33, HALF - 16, on ? "Выключить" : "Включить", () -> Shaders.toggle(pack));
             if (on) UI.round(ctx, LEFT + HALF - 16, y + 9, 7, 7, 3, 0xFF55D675);
         }
-        if (!Shaders.hasIris()) UI.text(ctx, "Мод Iris не найден", LEFT + 4, H - 20, 0xFFFFE08A);
+        button(ctx, LEFT, H - 25, HALF, Shaders.hasIris() ? "Открыть папку shaderpacks" : "Нет Iris. Открыть папку",
+                Shaders::openFolder);
 
         int x = LEFT + HALF + 8, inner = HALF - 16;
         UI.panel(ctx, x, TOP, HALF, H - TOP - 8, 7, UI.CARD);

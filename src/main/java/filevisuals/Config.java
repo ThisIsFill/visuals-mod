@@ -32,6 +32,14 @@ public class Config {
 
     public List<Command> commands = new ArrayList<>();
 
+    // настройки своего шейдера FileVisuals-FX
+    public int skyStyle = 0;   // 1 галактика, 2 сияние, 3 закат, 4 звёзды
+    public boolean floorShimmer = false, floorRain = false, floorIce = false;
+    public String shimmerColor = "A659FF";
+
+    public int stretch = 0;            // растянутый экран
+    public int killEffect = 0;         // 0 выкл, 1 дрон, 2 луч солнца, 3 шаровая молния
+
     public String relayAddress = "", groupLogin = "", groupPassword = "";
     // выключено, пока игрок сам не включит
     public boolean shareCoords = false, sharePoints = false;
