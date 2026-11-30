@@ -9,4 +9,11 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 public interface DisplayInvoker {
     @Invoker("setTransformation")
     void filevisuals$setTransformation(AffineTransformation transformation);
+
+    // плавный переход между позами
+    @Invoker("setInterpolationDuration")
+    void filevisuals$setInterpolationDuration(int ticks);
+
+    @Invoker("setStartInterpolation")
+    void filevisuals$setStartInterpolation(int ticks);
 }

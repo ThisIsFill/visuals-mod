@@ -53,6 +53,23 @@ public final class Props {
         }
     }
 
+    // новая поза для всех кусочков модели
+    public static void pose(List<DisplayEntity.BlockDisplayEntity> list, ModelData.Part[] parts, int[] groups,
+                            int type, ModelPose.State state, float scale) {
+        float unit = scale / 16f;
+        for (int i = 0; i < parts.length && i < list.size(); i++) {
+            ModelData.Part p = parts[i];
+            Vector3f corner = new Vector3f(p.x() - p.w() / 2, p.y(), p.z() - p.d() / 2);
+            Quaternionf turn = new Quaternionf();
+            if (state != null) ModelPose.apply(type, groups[i], state, corner, turn);
+            DisplayInvoker display = (DisplayInvoker) list.get(i);
+            display.filevisuals$setInterpolationDuration(1);
+            display.filevisuals$setStartInterpolation(0);
+            display.filevisuals$setTransformation(new AffineTransformation(corner.mul(unit), turn,
+                    new Vector3f(p.w() * unit, p.h() * unit, p.d() * unit), new Quaternionf()));
+        }
+    }
+
     public static void remove(ClientWorld world, List<DisplayEntity.BlockDisplayEntity> list) {
         for (Entity e : list) world.removeEntity(e.getId(), Entity.RemovalReason.DISCARDED);
         list.clear();

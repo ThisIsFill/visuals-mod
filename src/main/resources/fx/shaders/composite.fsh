@@ -1,6 +1,7 @@
 #version 330 compatibility
 uniform sampler2D colortex0;
 uniform sampler2D depthtex0;
+uniform sampler2D depthtex1;   // глубина без воды и стекла
 uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelView;
@@ -101,7 +102,7 @@ float cracks(vec2 at) {
 vec3 floorEffect(vec3 color, vec3 view, vec3 world, vec3 normal) {
     // только горизонтальные поверхности ниже глаз
     float mask = smoothstep(0.92, 0.98, normal.y) * smoothstep(-0.7, -1.2, world.y)
-               * (1.0 - smoothstep(32.0, 56.0, length(world)));
+               * (1.0 - smoothstep(64.0, 110.0, length(world)));
     if (mask <= 0.0 || isEyeInWater != 0) return color;
     vec2 at = (world + cameraPosition).xz;
     vec3 incoming = normalize(world);
@@ -115,25 +116,23 @@ vec3 floorEffect(vec3 color, vec3 view, vec3 world, vec3 normal) {
     vec3 r = reflect(incoming, n);
     vec3 mirror = reflection(view, normalize(mat3(gbufferModelView) * r), r);
     vec3 wet = pow(max(color, 0.0), vec3(1.10)) * mix(0.94, 0.78, puddle);
-    float amount = mix(0.07 + 0.28 * fresnel, 0.34 + 0.58 * fresnel, puddle);
+    float amount = mix(0.08 + 0.32 * fresnel, 0.42 + 0.52 * fresnel, puddle);
     color = mix(color, mix(wet, mirror, amount), mask);
     color += vec3(0.55, 0.65, 0.75) * wave * 0.07 * mask;
 #elif FLOOR_MODE == 2
-    // лёд: голубой слой, трещины, мутное отражение и искры
+    // лёд: лёгкий голубой оттенок, тонкие трещины и искры. Текстуры блоков остаются видны
     float bumps = fbm(vec3(at * 1.4, 2.0)) - 0.5;
     vec3 n = normalize(vec3(bumps * 0.05, 1.0, bumps * 0.04));
     vec3 r = reflect(incoming, n);
     vec3 mirror = reflection(view, normalize(mat3(gbufferModelView) * r), r);
-    float light = dot(color, vec3(0.299, 0.587, 0.114));
-    vec3 ice = mix(vec3(0.16, 0.34, 0.50), vec3(0.72, 0.89, 0.98), clamp(light * 0.9 + fbm(vec3(at * 0.8, 7.0)) * 0.55, 0.0, 1.0));
-    ice = mix(ice, mirror, 0.16 + 0.56 * fresnel);
+    vec3 ice = color * vec3(0.84, 1.00, 1.18) + vec3(0.030, 0.070, 0.115);
+    ice = mix(ice, mirror, 0.07 + 0.35 * fresnel);
     vec2 bent = at + vec2(fbm(vec3(at * 1.3, 4.0)), fbm(vec3(at * 1.3, 11.0))) * 0.55;
-    float line = 1.0 - smoothstep(0.0, 0.035, cracks(bent * 0.62));
-    float thin = 1.0 - smoothstep(0.0, 0.020, cracks(bent * 1.9 + 5.0));
-    ice += vec3(0.65, 0.85, 1.0) * (line * 0.40 + thin * 0.13);
-    float spark = step(0.9965, hash13(vec3(floor(at * 16.0), 5.0)));
-    ice += spark * pow(0.5 + 0.5 * sin(frameTimeCounter * 2.4 + dot(floor(at * 16.0), vec2(1.7, 2.9)) + incoming.x * 20.0), 8.0) * 0.8;
-    color = mix(color, ice, mask * 0.88);
+    float line = 1.0 - smoothstep(0.0, 0.025, cracks(bent * 0.62));
+    ice += vec3(0.65, 0.85, 1.0) * line * 0.24 * (1.0 - smoothstep(20.0, 55.0, length(world)));
+    float spark = step(0.9975, hash13(vec3(floor(at * 16.0), 5.0)));
+    ice += spark * pow(0.5 + 0.5 * sin(frameTimeCounter * 2.4 + dot(floor(at * 16.0), vec2(1.7, 2.9)) + incoming.x * 20.0), 8.0) * 0.4;
+    color = mix(color, ice, mask);
 #endif
 
 #if FLOOR_SHIMMER
@@ -162,7 +161,8 @@ void main() {
 #if SKY_STYLE > 0
         if (isEyeInWater == 0) color = customSky(dir);
 #endif
-    } else if (depth > 0.56) {   // руку (она очень близко) не трогаем
+    } else if (depth > 0.56 && texture(depthtex1, uv).r - depth < 1e-7) {
+        // руку не трогаем; воду и стекло тоже: если глубины различаются, перед нами они
 #if SKY_STYLE == 1
         float light = dot(color, vec3(0.299, 0.587, 0.114));
         color *= mix(vec3(0.97, 0.92, 1.08), vec3(1.03, 0.99, 1.03), smoothstep(0.15, 0.75, light));

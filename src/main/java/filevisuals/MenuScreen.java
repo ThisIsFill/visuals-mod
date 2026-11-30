@@ -15,8 +15,8 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 public class MenuScreen extends Screen {
-    private static final String[] TABS = {"Combat", "Movement", "Visuals", "Configs", "Friends", "WayPoints", "Team", "Shaders", "Models"};
-    private static final int W = 480, H = 310, SIDE = 118;
+    private static final String[] TABS = {"Combat", "Movement", "Visuals", "Configs", "Friends", "WayPoints", "Team", "Shaders", "Models", "Animations"};
+    private static final int W = 480, H = 330, SIDE = 118;
     private static final int LEFT = SIDE + 10, RIGHT = W - 10, TOP = 36, HALF = (RIGHT - LEFT - 8) / 2;
     private static final long GROW_MS = 150;
     private static int selected = 0;
@@ -34,10 +34,12 @@ public class MenuScreen extends Screen {
     private String focusValue = "";
     private int focusMax;
     private String friendInput = "";
+    private String pointName = "", pointX = "", pointY = "", pointZ = "";
     private static int visualsPage = 0;   // страница Visuals запоминается
     private static final String[] PAGES = {"Функции", "Atmospheric Floor", "Custom Sky", "Эффекты и экран", "Boost FPS"};
     private boolean creating = false;     // открыто окно "Создать группу"
     private int page = 0;
+    private int onlinePage = 0;
 
     public MenuScreen() {
         super(Text.literal("FileVisuals"));
@@ -137,7 +139,8 @@ public class MenuScreen extends Screen {
             case 5 -> waypoints(ctx);
             case 6 -> team(ctx);
             case 7 -> shaders(ctx);
-            default -> models(ctx);
+            case 8 -> models(ctx);
+            default -> animations(ctx);
         }
 
         if (binding != null) {
@@ -148,7 +151,7 @@ public class MenuScreen extends Screen {
     }
 
     private static int iconOf(int tab) {
-        return tab == 7 ? 9 : tab == 8 ? 10 : tab;
+        return tab == 7 ? 9 : tab == 8 ? 10 : tab == 9 ? 11 : tab;
     }
 
     // ---------- элементы ----------
@@ -272,33 +275,64 @@ public class MenuScreen extends Screen {
 
     // Кнопки листания длинных списков
     private int pages(DrawContext ctx, int count, int perPage, int y) {
+        return pages(ctx, count, perPage, y, RIGHT);
+    }
+
+    private int pages(DrawContext ctx, int count, int perPage, int y, int edge) {
         int total = Math.max(1, (count + perPage - 1) / perPage);
         page = Math.min(page, total - 1);
         if (total > 1) {
-            button(ctx, RIGHT - 74, y, 22, "<", () -> page = Math.max(0, page - 1));
-            UI.center(ctx, (page + 1) + "/" + total, RIGHT - 37, y + 3, UI.GRAY);
-            button(ctx, RIGHT - 22, y, 22, ">", () -> page = Math.min(total - 1, page + 1));
+            button(ctx, edge - 74, y, 22, "<", () -> page = Math.max(0, page - 1));
+            UI.center(ctx, (page + 1) + "/" + total, edge - 37, y + 3, UI.GRAY);
+            button(ctx, edge - 22, y, 22, ">", () -> page = Math.min(total - 1, page + 1));
         }
         return page * perPage;
     }
 
     private void friends(DrawContext ctx) {
-        List<String> list = Config.get().friends;
+        Config c = Config.get();
+        List<String> list = c.friends;
+        int x2 = LEFT + HALF + 8;
         field(ctx, "friend", LEFT, TOP, RIGHT - LEFT - 78, friendInput, "Ник друга", false, 16, v -> friendInput = v);
         button(ctx, RIGHT - 72, TOP, 72, "Добавить", () -> {
-            String nick = friendInput.trim();
-            if (!nick.isEmpty() && list.stream().noneMatch(nick::equalsIgnoreCase)) list.add(nick);
+            Friends.add(friendInput.trim());
             friendInput = "";
         });
-        int start = pages(ctx, list.size(), 9, H - 24);
-        for (int i = start; i < Math.min(list.size(), start + 9); i++) {
+        UI.text(ctx, "Бинд: добавить, на кого смотришь", LEFT + 4, TOP + 24, UI.GRAY);
+        button(ctx, RIGHT - 54, TOP + 20, 54, Keys.name(c.friendKey), () -> binding = key -> {
+            c.friendKey = key;
+            Config.save();
+        });
+
+        UI.text(ctx, "Твои друзья", LEFT + 4, TOP + 43, UI.TEXT);
+        UI.text(ctx, "Сейчас на сервере", x2 + 4, TOP + 43, UI.TEXT);
+        int per = 9, top = TOP + 57;
+        int start = pages(ctx, list.size(), per, H - 24, LEFT + HALF);
+        for (int i = start; i < Math.min(list.size(), start + per); i++) {
             String nick = list.get(i);
-            int y = TOP + 22 + (i - start) * 22;
-            UI.panel(ctx, LEFT, y, RIGHT - LEFT, 20, 6, UI.CARD);
+            int y = top + (i - start) * 23;
+            UI.panel(ctx, LEFT, y, HALF, 21, 6, UI.CARD);
             boolean online = client.getNetworkHandler() != null && client.getNetworkHandler().getPlayerListEntry(nick) != null;
-            UI.round(ctx, LEFT + 8, y + 7, 6, 6, 3, online ? 0xFF55D675 : 0xFF55555C);
-            UI.text(ctx, nick, LEFT + 20, y + 6, UI.TEXT);
-            button(ctx, RIGHT - 52, y + 3, 48, "Убрать", () -> list.remove(nick));
+            UI.round(ctx, LEFT + 7, y + 7, 6, 6, 3, online ? 0xFF55D675 : 0xFF55555C);
+            UI.text(ctx, UI.trim(nick, HALF - 78), LEFT + 18, y + 6, UI.TEXT);
+            button(ctx, LEFT + HALF - 52, y + 3, 48, "Убрать", () -> list.remove(nick));
+        }
+
+        List<String> others = Friends.online();
+        if (others.isEmpty()) UI.text(ctx, "больше никого нет", x2 + 4, top + 4, UI.GRAY);
+        onlinePage = Math.min(onlinePage, Math.max(0, (others.size() - 1) / per));
+        for (int i = onlinePage * per; i < Math.min(others.size(), (onlinePage + 1) * per); i++) {
+            String nick = others.get(i);
+            int y = top + (i - onlinePage * per) * 23;
+            UI.panel(ctx, x2, y, HALF, 21, 6, UI.CARD);
+            UI.text(ctx, UI.trim(nick, HALF - 40), x2 + 8, y + 6, UI.TEXT);
+            button(ctx, x2 + HALF - 28, y + 3, 24, "+", () -> Friends.add(nick));
+        }
+        if (others.size() > per) {
+            int total = (others.size() + per - 1) / per;
+            button(ctx, RIGHT - 74, H - 24, 22, "<", () -> onlinePage = Math.max(0, onlinePage - 1));
+            UI.center(ctx, (onlinePage + 1) + "/" + total, RIGHT - 37, H - 21, UI.GRAY);
+            button(ctx, RIGHT - 22, H - 24, 22, ">", () -> onlinePage = Math.min(total - 1, onlinePage + 1));
         }
     }
 
@@ -311,13 +345,25 @@ public class MenuScreen extends Screen {
         });
         button(ctx, RIGHT - 120, TOP, 120, "Метка по прицелу", Waypoints::place);
 
+        int row = TOP + 20;
+        field(ctx, "pname", LEFT, row, 108, pointName, "Название", false, 24, v -> pointName = v);
+        field(ctx, "px", LEFT + 112, row, 52, pointX, "X", false, 9, v -> pointX = v.replaceAll("[^0-9-]", ""));
+        field(ctx, "py", LEFT + 168, row, 44, pointY, "Y", false, 5, v -> pointY = v.replaceAll("[^0-9-]", ""));
+        field(ctx, "pz", LEFT + 216, row, 52, pointZ, "Z", false, 9, v -> pointZ = v.replaceAll("[^0-9-]", ""));
+        button(ctx, LEFT + 272, row, RIGHT - LEFT - 272, "Поставить", () -> {
+            if (Waypoints.addTyped(pointName, pointX, pointY, pointZ)) {
+                pointName = pointX = pointY = pointZ = "";
+                focus = "";
+            }
+        });
+
         List<Waypoint> list = new ArrayList<>();
         for (Waypoint w : c.waypoints) if (Waypoints.server().equals(w.server)) list.add(w);
-        if (list.isEmpty()) UI.text(ctx, "На этом сервере меток пока нет.", LEFT + 4, TOP + 30, UI.GRAY);
+        if (list.isEmpty()) UI.text(ctx, "На этом сервере меток пока нет.", LEFT + 4, TOP + 50, UI.GRAY);
         int start = pages(ctx, list.size(), 8, H - 24);
         for (int i = start; i < Math.min(list.size(), start + 8); i++) {
             Waypoint w = list.get(i);
-            int y = TOP + 22 + (i - start) * 24;
+            int y = TOP + 44 + (i - start) * 24;
             UI.panel(ctx, LEFT, y, RIGHT - LEFT, 21, 6, UI.CARD);
             // название можно переименовать: нажми на него
             field(ctx, "wp" + i, LEFT + 3, y + 2, 112, w.name, "Название", false, 24, v -> w.name = v);
@@ -579,21 +625,31 @@ public class MenuScreen extends Screen {
         toggle(ctx, RIGHT - 32, TOP + 9, c.models, () -> c.models = !c.models);
         UI.text(ctx, "Модели для друзей", LEFT + 10, TOP + 33, UI.TEXT);
         toggle(ctx, RIGHT - 32, TOP + 31, c.modelsFriends, () -> c.modelsFriends = !c.modelsFriends);
-        String[] notes = {"Добрый толстый", "Ребёнок с цветами", "Снежный дух"};
+        String[] notes = {"Добрый толстый", "Белый хвост", "С морковкой", "С фонарём", "Рога и лёд"};
         int w = (RIGHT - LEFT - 12) / 3;
         for (int i = 0; i < Cosmetics.NAMES.length; i++) {
-            int type = i, x = LEFT + i * (w + 6), y = TOP + 62;
+            int type = i, x = LEFT + i % 3 * (w + 6), y = TOP + 61 + i / 3 * 78;
             boolean chosen = c.modelType == i;
-            UI.panel(ctx, x, y, w, 80, 7, UI.CARD);
-            UI.center(ctx, UI.trim(Cosmetics.NAMES[i], w - 8), x + w / 2, y + 14, UI.TEXT);
-            UI.center(ctx, UI.trim(notes[i], w - 8), x + w / 2, y + 32, UI.GRAY);
-            button(ctx, x + 8, y + 56, w - 16, chosen ? "Выбрано" : "Выбрать", () -> c.modelType = type);
-            if (chosen) UI.round(ctx, x + w - 15, y + 6, 7, 7, 3, 0xFF55D675);
+            UI.panel(ctx, x, y, w, 73, 7, UI.CARD);
+            UI.center(ctx, UI.trim(Cosmetics.NAMES[i], w - 8), x + w / 2, y + 12, UI.TEXT);
+            UI.center(ctx, UI.trim(notes[i], w - 8), x + w / 2, y + 29, UI.GRAY);
+            button(ctx, x + 8, y + 50, w - 16, chosen ? "Выбрано" : "Выбрать", () -> c.modelType = type);
+            if (chosen) UI.round(ctx, x + w - 13, y + 5, 7, 7, 3, 0xFF55D675);
         }
-        UI.text(ctx, "Модели видишь только ты, другие игроки их не видят.", LEFT + 4, TOP + 156, UI.GRAY);
-        UI.text(ctx, "Свою модель видно в виде от 3-го лица (F5).", LEFT + 4, TOP + 171, UI.GRAY);
-        UI.text(ctx, "Друзья берутся из вкладки Friends (до 48 блоков).", LEFT + 4, TOP + 186, UI.GRAY);
-        UI.text(ctx, "Невидимые игроки не показываются.", LEFT + 4, TOP + 201, UI.GRAY);
+        UI.text(ctx, "Модели видишь только ты. Свою целиком видно через F5.", LEFT + 4, TOP + 224, UI.GRAY);
+        UI.text(ctx, "От первого лица меняется пустая рука.", LEFT + 4, TOP + 239, UI.GRAY);
+        UI.text(ctx, "Друзья берутся из вкладки Friends (до 48 блоков).", LEFT + 4, TOP + 254, UI.GRAY);
+    }
+
+    private void animations(DrawContext ctx) {
+        Config c = Config.get();
+        UI.panel(ctx, LEFT, TOP, RIGHT - LEFT, 34, 7, UI.CARD);
+        UI.text(ctx, "Анимация моделей", LEFT + 10, TOP + 12, UI.TEXT);
+        toggle(ctx, RIGHT - 32, TOP + 11, c.modelAnimation, () -> c.modelAnimation = !c.modelAnimation);
+        String[] lines = {"Когда включено, модель:", "ходит или прыгает вместе с тобой", "поворачивает голову туда, куда ты смотришь",
+                "машет рукой при ударе, а Дед Мороз и другие", "иногда машут, когда стоят на месте", "приседает, дышит, качает мешком", "и хвостиком"};
+        for (int i = 0; i < lines.length; i++) UI.text(ctx, lines[i], LEFT + 6, TOP + 46 + i * 15, i == 0 ? UI.TEXT : UI.GRAY);
+        if (!c.models && !c.modelsFriends) UI.text(ctx, "Сначала включи модель во вкладке Models.", LEFT + 6, TOP + 162, 0xFFFFE08A);
     }
 
     private void option(DrawContext ctx, int x, int y, String label, boolean on, Runnable action) {

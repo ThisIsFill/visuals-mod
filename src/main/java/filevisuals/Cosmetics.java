@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.decoration.DisplayEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.math.MathHelper;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,8 +15,9 @@ import java.util.UUID;
 
 // Вкладка Models. Модель вместо игрока видна только на твоём экране.
 public final class Cosmetics {
-    public static final String[] NAMES = {"Дед Мороз", "День матери", "Маскот FV"};
+    public static final String[] NAMES = {"Дед Мороз", "Аниме девочка", "Снеговик", "Гуль", "Снежный зверь"};
     private static final double RANGE = 48 * 48;
+    private static final float SCALE = 0.95f;
 
     private record Worn(int type, List<DisplayEntity.BlockDisplayEntity> parts) {
     }
@@ -25,9 +27,26 @@ public final class Cosmetics {
 
     private static ModelData.Part[] data(int type) {
         return switch (type) {
-            case 1 -> ModelData.MOTHERS_DAY;
-            case 2 -> ModelData.MASCOT;
+            case 1 -> ModelData.ANIME;
+            case 2 -> ModelData.SNOWMAN;
+            case 3 -> ModelData.GHOUL;
+            case 4 -> ModelData.BEAST;
             default -> ModelData.SANTA;
+        };
+    }
+
+    // снежный зверь крупнее остальных: около 2,5 блока вместе с шипами
+    private static float scale(int type) {
+        return type == 4 ? 1.2f : SCALE;
+    }
+
+    private static int[] groups(int type) {
+        return switch (type) {
+            case 1 -> ModelData.ANIME_GROUPS;
+            case 2 -> ModelData.SNOWMAN_GROUPS;
+            case 3 -> ModelData.GHOUL_GROUPS;
+            case 4 -> ModelData.BEAST_GROUPS;
+            default -> ModelData.SANTA_GROUPS;
         };
     }
 
@@ -63,11 +82,20 @@ public final class Cosmetics {
                 current = null;
             }
             if (current == null) {
-                current = new Worn(type, Props.model(world, p.getX(), p.getY(), p.getZ(), data(type), 0.95f));
+                current = new Worn(type, Props.model(world, p.getX(), p.getY(), p.getZ(), data(type), scale(type)));
                 worn.put(p.getUuid(), current);
             }
-            double lower = p.isSneaking() ? -0.2 : 0;
-            Props.place(current.parts(), p.getX(), p.getY() + lower, p.getZ(), p.bodyYaw);
+            Props.place(current.parts(), p.getX(), p.getY(), p.getZ(), p.bodyYaw);
+            if (!mc.isPaused() && Config.get().modelAnimation) {
+                // повторяем движения игрока: шаги, голову, взмах рукой, прыжок и приседание
+                ModelPose.State state = new ModelPose.State(
+                        p.limbAnimator.getAnimationProgress(), p.limbAnimator.getSpeed(), p.age,
+                        MathHelper.wrapDegrees(p.headYaw - p.bodyYaw), p.getPitch(), p.getHandSwingProgress(1f),
+                        p.isSneaking(), !p.isOnGround() && !p.getAbilities().flying);
+                Props.pose(current.parts(), data(type), groups(type), type, state, scale(type));
+            } else if (!Config.get().modelAnimation) {
+                Props.pose(current.parts(), data(type), groups(type), type, null, scale(type));   // стоит смирно
+            }
         }
         worn.entrySet().removeIf(entry -> {
             if (seen.contains(entry.getKey())) return false;

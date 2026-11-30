@@ -10,8 +10,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
@@ -27,9 +25,9 @@ public class FileVisualsClient implements ClientModInitializer {
 
     private final EnumSet<Module> held = EnumSet.noneOf(Module.class);
     private boolean sprintForced = false;
-    private StatusEffectInstance brightEffect;
     private long lastTap = 0;
     private boolean pointHeld = false;
+    private boolean friendHeld;
     private Set<Integer> commandKeys = new HashSet<>();
     private long lastCommand = -1000;
 
@@ -74,7 +72,6 @@ public class FileVisualsClient implements ClientModInitializer {
         Cosmetics.tick(client);
         Boost.tick(client);
         if (client.player == null) {
-            brightEffect = null;
             return;
         }
         Config config = Config.get();
@@ -96,6 +93,12 @@ public class FileVisualsClient implements ClientModInitializer {
                 && InputUtil.isKeyPressed(client.getWindow(), config.pointKey);
         if (pointDown && !pointHeld) Waypoints.place();
         pointHeld = pointDown;
+
+        // Бинд «добавить друга»
+        boolean friendDown = client.currentScreen == null && config.friendKey >= 0
+                && InputUtil.isKeyPressed(client.getWindow(), config.friendKey);
+        if (friendDown && !friendHeld) Friends.addTargeted(client);
+        friendHeld = friendDown;
 
         // Bind commands: отправка один раз за нажатие, не чаще раза в секунду
         Set<Integer> pressed = new HashSet<>();
@@ -121,20 +124,6 @@ public class FileVisualsClient implements ClientModInitializer {
         } else if (sprintForced) {
             client.options.sprintKey.setPressed(false);
             sprintForced = false;
-        }
-
-        // FullBright: ночное зрение только на твоей стороне
-        if (Module.FULL_BRIGHT.enabled()) {
-            if (!client.player.hasStatusEffect(StatusEffects.NIGHT_VISION)) {
-                brightEffect = new StatusEffectInstance(StatusEffects.NIGHT_VISION, -1, 0, false, false, false);
-                client.player.addStatusEffect(brightEffect);
-            }
-        } else if (brightEffect != null) {
-            // убираем только свой эффект, настоящее зелье не трогаем
-            if (client.player.getStatusEffect(StatusEffects.NIGHT_VISION) == brightEffect) {
-                client.player.removeStatusEffect(StatusEffects.NIGHT_VISION);
-            }
-            brightEffect = null;
         }
 
         // Tape Mouse: клики левой кнопкой. По игрокам не кликает.

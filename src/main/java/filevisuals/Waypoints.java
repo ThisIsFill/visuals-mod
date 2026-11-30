@@ -45,8 +45,28 @@ public final class Waypoints {
                 ? new Vec3d(mc.player.getX(), mc.player.getY(), mc.player.getZ()) : hit.getPos();
         int number = 1;
         for (Waypoint w : Config.get().waypoints) if (server().equals(w.server)) number++;
-        Waypoint point = new Waypoint("Точка " + number, (int) Math.floor(at.x), (int) Math.floor(at.y),
-                (int) Math.floor(at.z), dimension(), server());
+        add("Точка " + number, (int) Math.floor(at.x), (int) Math.floor(at.y), (int) Math.floor(at.z));
+    }
+
+    // метка по введённым координатам. Пустой Y: берётся твоя высота
+    public static boolean addTyped(String name, String x, String y, String z) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player == null || mc.world == null) return false;
+        try {
+            int px = Integer.parseInt(x.trim()), pz = Integer.parseInt(z.trim());
+            int py = y.trim().isEmpty() ? mc.player.getBlockY() : Integer.parseInt(y.trim());
+            int number = 1;
+            for (Waypoint w : Config.get().waypoints) if (server().equals(w.server)) number++;
+            add(name.trim().isEmpty() ? "Точка " + number : name.trim(), px, py, pz);
+            return true;
+        } catch (NumberFormatException e) {
+            Hud.notify("Впиши числа в X и Z.");
+            return false;
+        }
+    }
+
+    private static void add(String name, int x, int y, int z) {
+        Waypoint point = new Waypoint(name, x, y, z, dimension(), server());
         Config.get().waypoints.add(point);
         Config.save();
         Hud.notify("Поставлена метка " + point.name + ".");

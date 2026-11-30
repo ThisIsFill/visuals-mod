@@ -46,6 +46,8 @@ public class Config {
     // вкладка Models
     public boolean models = false, modelsFriends = false;
     public int modelType = 0;
+    public boolean modelAnimation = true;
+    public int friendKey = -1;
 
     public String relayAddress = "", groupLogin = "", groupPassword = "";
     // выключено, пока игрок сам не включит
