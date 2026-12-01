@@ -18,8 +18,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
-// Новогодний режим: звук, снеговики и Дед Мороз. Снег, метель и туман рисует шейдер FileVisuals.
-// Без Iris остаются метель на экране, частицы и простой туман.
+// Новогодний режим: звук, снеговики и Дед Мороз. Снег и метель рисует шейдер FileVisuals.
+// Без Iris остаются метель на экране и частицы. Туман игры мод не трогает.
 public final class Winter {
     private static final int SNOWMAN_CHUNKS = 3, MAX_SNOWMEN = 16, SANTA_TICKS = 500;
     private static final Random RANDOM = new Random();
@@ -41,13 +41,6 @@ public final class Winter {
 
     public static boolean usesShader() {
         return Shaders.fxActive() && Config.get().skyStyle == 5;
-    }
-
-    public static float fog(float vanilla, float part) {
-        Config c = Config.get();
-        if (!c.winter || usesShader() || MinecraftClient.getInstance().world == null) return vanilla;
-        float end = 160f - (Math.min(10f, c.winterFog) - 1f) * 15f;
-        return Math.min(vanilla, end * part);
     }
 
     public static void tick(MinecraftClient mc) {

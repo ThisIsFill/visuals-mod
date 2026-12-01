@@ -265,14 +265,7 @@ public final class Shaders {
         applyFx();
     }
 
-    // пишет настройки в свой шейдерпак и перезагружает его
-    public static void applyFx() {
-        Config c = Config.get();
-        Config.save();
-        if (c.skyStyle == 0 && !c.floorShimmer && !c.floorRain && !c.floorIce) {
-            if (fxActive() && use(null)) Hud.notify("Шейдер выключен.");
-            return;
-        }
+    private static void writeFx(Config c) throws IOException {
         int color = 0xA659FF;
         if (c.shimmerColor.matches("[0-9a-fA-F]{6}")) color = Integer.parseInt(c.shimmerColor, 16);
         String options = "#define SKY_STYLE " + c.skyStyle + "\n"
@@ -288,15 +281,48 @@ public final class Shaders {
         // своё небо прячет обычные солнце, луну и облака
         String properties = c.skyStyle > 0 ? "clouds=off\nsun=false\nmoon=false\nstars=false\n" : "";
         Path shaders = folder().resolve(FX).resolve("shaders");
+        Files.createDirectories(shaders.resolve("lib"));
+        for (String name : FX_FILES) copy("/fx/shaders/" + name, shaders.resolve(name));
+        for (String name : WINTER_FILES) {
+            if (c.skyStyle == 5) copy("/fx/winter/" + name, shaders.resolve(name));
+            else Files.deleteIfExists(shaders.resolve(name));
+        }
+        Files.writeString(shaders.resolve("lib/options.glsl"), options);
+        Files.writeString(shaders.resolve("shaders.properties"), properties);
+    }
+
+    private static boolean refreshed = false;
+
+    // Файлы пака лежат на диске и сами не меняются после обновления мода.
+    // Поэтому один раз за запуск переписываем их, а включённый пак перезагружаем.
+    public static void refresh() {
+        if (refreshed || !hasIris()) return;
+        refreshed = true;
+        Config c = Config.get();
+        if (!Files.isDirectory(folder().resolve(FX))) return;
+        if (c.skyStyle == 0 && !c.floorShimmer && !c.floorRain && !c.floorIce) {
+            if (fxActive()) use(null);
+            return;
+        }
         try {
-            Files.createDirectories(shaders.resolve("lib"));
-            for (String name : FX_FILES) copy("/fx/shaders/" + name, shaders.resolve(name));
-            for (String name : WINTER_FILES) {
-                if (c.skyStyle == 5) copy("/fx/winter/" + name, shaders.resolve(name));
-                else Files.deleteIfExists(shaders.resolve(name));
-            }
-            Files.writeString(shaders.resolve("lib/options.glsl"), options);
-            Files.writeString(shaders.resolve("shaders.properties"), properties);
+            writeFx(c);
+        } catch (IOException e) {
+            System.err.println("FileVisuals: " + e);
+            return;
+        }
+        if (fxActive()) use(FX);
+    }
+
+    // пишет настройки в свой шейдерпак и перезагружает его
+    public static void applyFx() {
+        Config c = Config.get();
+        Config.save();
+        if (c.skyStyle == 0 && !c.floorShimmer && !c.floorRain && !c.floorIce) {
+            if (fxActive() && use(null)) Hud.notify("Шейдер выключен.");
+            return;
+        }
+        try {
+            writeFx(c);
         } catch (IOException e) {
             System.err.println("FileVisuals: " + e);
             Hud.notify("Не удалось записать шейдер.");

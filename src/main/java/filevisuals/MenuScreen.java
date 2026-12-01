@@ -36,7 +36,9 @@ public class MenuScreen extends Screen {
     private String friendInput = "";
     private String pointName = "", pointX = "", pointY = "", pointZ = "";
     private static int visualsPage = 0;   // страница Visuals запоминается
-    private static final String[] PAGES = {"Функции", "Atmospheric Floor", "Custom Sky", "Эффекты и экран", "Boost FPS"};
+    private static final String[] PAGES = {"Функции", "FT Helper", "Trajectory", "Atmospheric Floor", "Custom Sky", "Эффекты и экран", "Boost FPS"};
+    private String configName = "", configSelected = "", armed = "";   // armed: ждём второе нажатие
+    private long armedAt;
     private boolean creating = false;     // открыто окно "Создать группу"
     private int page = 0;
     private int onlinePage = 0;
@@ -83,7 +85,8 @@ public class MenuScreen extends Screen {
         ctx.fill(SIDE, 1, SIDE + 1, H - 1, UI.LINE);
 
         UI.logo(ctx, 9, 11);
-        UI.text(ctx, "FileVisuals", 32, 13, UI.TEXT);
+        UI.text(ctx, "FileVisuals", 32, 9, UI.TEXT);
+        UI.text(ctx, "версия " + FileVisualsClient.version(), 32, 21, UI.GRAY);
         UI.text(ctx, "Разделы", 12, 38, UI.GRAY);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
@@ -115,7 +118,10 @@ public class MenuScreen extends Screen {
         UI.text(ctx, TABS[selected], LEFT + 24, 14, UI.TEXT);
 
         switch (selected) {
-            case 0 -> moduleCards(ctx);
+            case 0 -> {
+                moduleCards(ctx);
+                smoothPvp(ctx);
+            }
             case 2 -> {
                 int next = (visualsPage + 1) % PAGES.length;
                 button(ctx, RIGHT - 124, 11, 120, PAGES[next] + " >", () -> {
@@ -123,10 +129,12 @@ public class MenuScreen extends Screen {
                     focus = "";
                 });
                 switch (visualsPage) {
-                    case 1 -> atmosphericFloor(ctx);
-                    case 2 -> customSky(ctx);
-                    case 3 -> extras(ctx);
-                    case 4 -> boostOptions(ctx);
+                    case 1 -> ftHelper(ctx);
+                    case 2 -> trajectoryPage(ctx);
+                    case 3 -> atmosphericFloor(ctx);
+                    case 4 -> customSky(ctx);
+                    case 5 -> extras(ctx);
+                    case 6 -> boostOptions(ctx);
                     default -> moduleCards(ctx);
                 }
             }
@@ -263,14 +271,207 @@ public class MenuScreen extends Screen {
         }
     }
 
+    private void smoothPvp(DrawContext ctx) {
+        Config c = Config.get();
+        int top = TOP + 68, middle = LEFT + HALF + 4;
+        UI.panel(ctx, LEFT, top, RIGHT - LEFT, H - top - 8, 7, UI.CARD);
+        UI.text(ctx, "Smooth PvP", LEFT + 10, top + 10, UI.TEXT);
+        UI.text(ctx, "Бинд", RIGHT - 140, top + 10, UI.GRAY);
+        button(ctx, RIGHT - 108, top + 8, 60, Keys.name(Module.SMOOTH_PVP.key()),
+                () -> binding = Module.SMOOTH_PVP::setKey);
+        toggle(ctx, RIGHT - 32, top + 9, Module.SMOOTH_PVP.enabled(), Module.SMOOTH_PVP::toggle);
+
+        UI.text(ctx, "Плавная камера", LEFT + 10, top + 32, UI.TEXT);
+        pvpRow(ctx, LEFT, top + 47, "Без тряски", c.pvpCamera, () -> camera(() -> c.pvpCamera = !c.pvpCamera));
+        pvpRow(ctx, LEFT, top + 65, "Ровный FOV", c.pvpFov, () -> camera(() -> c.pvpFov = !c.pvpFov));
+        pvpRow(ctx, LEFT, top + 83, "Без искажений", c.pvpNoDistortion,
+                () -> camera(() -> c.pvpNoDistortion = !c.pvpNoDistortion));
+        pvpRow(ctx, LEFT, top + 101, "Отметка удара", c.pvpHitMarker, () -> c.pvpHitMarker = !c.pvpHitMarker);
+        pvpRow(ctx, LEFT, top + 119, "Мало здоровья", c.pvpLowHealth, () -> c.pvpLowHealth = !c.pvpLowHealth);
+
+        UI.text(ctx, "На экране", middle + 6, top + 32, UI.TEXT);
+        pvpRow(ctx, middle, top + 47, "Прочность брони", c.pvpArmor, () -> c.pvpArmor = !c.pvpArmor);
+        pvpRow(ctx, middle, top + 65, "Тотемы, яблоки", c.pvpItems, () -> c.pvpItems = !c.pvpItems);
+        pvpRow(ctx, middle, top + 83, "Таймеры эффектов", c.pvpEffects, () -> c.pvpEffects = !c.pvpEffects);
+        pvpRow(ctx, middle, top + 101, "Клавиши и CPS", c.pvpKeys, () -> c.pvpKeys = !c.pvpKeys);
+
+        button(ctx, LEFT + 10, top + 142, RIGHT - LEFT - 20, "Переместить мини-меню",
+                () -> client.setScreen(new HudEditScreen()));
+        UI.text(ctx, "Для FPS есть Visuals, страница Boost FPS.", LEFT + 10, top + 164, UI.GRAY);
+        UI.text(ctx, "В бою мод за тебя ничего не делает.", LEFT + 10, top + 178, UI.GRAY);
+    }
+
+    private void pvpRow(DrawContext ctx, int x, int y, String label, boolean on, Runnable action) {
+        UI.text(ctx, label, x + 10, y + 2, UI.GRAY);
+        toggle(ctx, x + HALF - 32, y, on, action);
+    }
+
+    private void camera(Runnable change) {
+        change.run();
+        SmoothPvp.reapply();
+    }
+
+    private void moduleHeader(DrawContext ctx, Module m) {
+        UI.panel(ctx, LEFT, TOP, RIGHT - LEFT, 30, 7, UI.CARD);
+        UI.text(ctx, m.title, LEFT + 10, TOP + 10, UI.TEXT);
+        UI.text(ctx, "Бинд", RIGHT - 140, TOP + 10, UI.GRAY);
+        button(ctx, RIGHT - 108, TOP + 8, 60, Keys.name(m.key()), () -> binding = m::setKey);
+        toggle(ctx, RIGHT - 32, TOP + 9, m.enabled(), m::toggle);
+    }
+
+    private void ftHelper(DrawContext ctx) {
+        Config c = Config.get();
+        moduleHeader(ctx, Module.FT_HELPER);
+        for (int i = 0; i < FtHelper.NAMES.length; i++) {
+            int item = i, x = LEFT + i % 2 * (HALF + 8), y = TOP + 35 + i / 2 * 72;
+            UI.panel(ctx, x, y, HALF, 68, 7, UI.CARD);
+            UI.text(ctx, FtHelper.NAMES[i], x + 8, y + 7, UI.TEXT);
+            button(ctx, x + 8, y + 23, HALF - 16, c.ftLanding[i] ? "Центр: где упадёт" : "Центр: вокруг меня", () -> {
+                c.ftLanding[item] = !c.ftLanding[item];
+                Config.save();
+            });
+            slider(ctx, x + 8, y + 45, HALF - 16, "Радиус, блоков", c.ftRadius[i], 1, 30, v -> c.ftRadius[item] = v);
+        }
+        UI.text(ctx, "Радиусы примерные: выставь как на своём сервере.", LEFT + 4, TOP + 257, 0xFFFFE08A);
+        UI.text(ctx, "Белый: пусто. Красный: внутри игрок, которого видно.", LEFT + 4, TOP + 271, UI.GRAY);
+    }
+
+    private void trajectoryPage(DrawContext ctx) {
+        Config c = Config.get();
+        moduleHeader(ctx, Module.TRAJECTORY);
+        UI.panel(ctx, LEFT, TOP + 35, RIGHT - LEFT, 125, 7, UI.CARD);
+        for (int i = 0; i < Trajectory.NAMES.length; i++) {
+            int item = i, y = TOP + 45 + i * 23;
+            UI.text(ctx, Trajectory.NAMES[i], LEFT + 10, y + 2, UI.TEXT);
+            toggle(ctx, RIGHT - 32, y, c.trajectory[i], () -> {
+                c.trajectory[item] = !c.trajectory[item];
+                Config.save();
+            });
+        }
+        String[] notes = {"Bow: пока натягиваешь. Trident: пока замахиваешься.",
+                "Crossbow: когда заряжен. Остальное: когда в руке.",
+                "Мод только рисует линию, прицел не двигает.",
+                "Вода и случайный разброс не учитываются."};
+        for (int i = 0; i < notes.length; i++) UI.text(ctx, notes[i], LEFT + 4, TOP + 170 + i * 14, UI.GRAY);
+        UI.text(ctx, "Проверь, разрешено ли это на твоём сервере.", LEFT + 4, TOP + 232, 0xFFFFE08A);
+    }
+
+    // опасная кнопка: первое нажатие спрашивает, второе в течение 3 секунд выполняет
+    private void confirmButton(DrawContext ctx, int x, int y, int w, String id, String label, Runnable action) {
+        boolean waiting = armed.equals(id) && Util.getMeasuringTimeMs() - armedAt < 3000;
+        button(ctx, x, y, w, waiting ? "Нажми ещё раз" : label, () -> {
+            if (waiting) {
+                armed = "";
+                action.run();
+            } else {
+                armed = id;
+                armedAt = Util.getMeasuringTimeMs();
+            }
+        });
+    }
+
     private void configs(DrawContext ctx) {
-        UI.panel(ctx, LEFT, TOP, RIGHT - LEFT, 62, 7, UI.CARD);
-        UI.text(ctx, "Настройки сохраняются автоматически.", LEFT + 10, TOP + 9, UI.TEXT);
-        UI.text(ctx, "Сброс не удаляет метки и друзей.", LEFT + 10, TOP + 22, UI.GRAY);
-        button(ctx, LEFT + 10, TOP + 39, 150, "Сбросить настройки", () -> {
+        field(ctx, "cfgname", LEFT, TOP, RIGHT - LEFT - 84, configName, "Название конфига", false,
+                ConfigStore.MAX_NAME, v -> configName = v);
+        button(ctx, RIGHT - 78, TOP, 78, "Сохранить", () -> {
+            boolean existed = ConfigStore.find(ConfigStore.clean(configName)) != null;
+            if (ConfigStore.clean(configName).isEmpty()) {
+                Hud.notify("Впиши название конфига.");
+                return;
+            }
+            // чтобы случайно не затереть старый конфиг
+            if (existed) {
+                configSelected = ConfigStore.clean(configName);
+                Hud.notify("Такой уже есть. Нажми «Перезаписать».");
+                return;
+            }
+            ConfigStore.Profile saved = ConfigStore.save(configName);
+            if (saved == null) {
+                Hud.notify("Не удалось сохранить.");
+                return;
+            }
+            configSelected = saved.name();
+            configName = "";
+            focus = "";
+            Hud.notify("Конфиг " + saved.name() + " сохранён.");
+        });
+        button(ctx, LEFT, TOP + 21, HALF, "Вставить код друга", () -> {
+            ConfigStore.Profile got = ConfigStore.importCode(client.keyboard.getClipboard());
+            if (got == null) {
+                Hud.notify("Сначала скопируй код целиком.");
+            } else {
+                configSelected = got.name();
+                Hud.notify("Добавлен конфиг " + got.name() + ".");
+            }
+        });
+        int x2 = LEFT + HALF + 8;
+        confirmButton(ctx, x2, TOP + 21, HALF, "reset", "Сбросить настройки", () -> {
             Config.reset();
             Hud.notify("Настройки сброшены.");
         });
+
+        UI.text(ctx, "Твои конфиги", LEFT + 4, TOP + 43, UI.TEXT);
+        List<ConfigStore.Profile> list = ConfigStore.list();
+        int per = 9, top = TOP + 57;
+        int start = pages(ctx, list.size(), per, H - 24, LEFT + HALF);
+        if (list.isEmpty()) UI.text(ctx, "пока пусто", LEFT + 4, top + 4, UI.GRAY);
+        for (int i = start; i < Math.min(list.size(), start + per); i++) {
+            ConfigStore.Profile p = list.get(i);
+            int y = top + (i - start) * 23;
+            boolean chosen = p.name().equalsIgnoreCase(configSelected);
+            UI.panel(ctx, LEFT, y, HALF, 21, 6, chosen ? UI.ITEM : UI.CARD);
+            UI.text(ctx, UI.trim(p.name(), HALF - 24), LEFT + 8, y + 6, UI.TEXT);
+            // жёлтая точка: пришёл по коду друга
+            if (p.shared()) UI.round(ctx, LEFT + HALF - 13, y + 7, 6, 6, 3, 0xFFFFE08A);
+            click(LEFT, y, HALF, 21, () -> configSelected = p.name());
+        }
+
+        UI.panel(ctx, x2, TOP + 43, HALF, H - TOP - 51, 7, UI.CARD);
+        ConfigStore.Profile p = ConfigStore.find(configSelected);
+        if (p == null) {
+            UI.text(ctx, "Выбери конфиг слева.", x2 + 8, TOP + 53, UI.GRAY);
+            return;
+        }
+        UI.text(ctx, UI.trim(p.name(), HALF - 16), x2 + 8, TOP + 50, UI.TEXT);
+        UI.text(ctx, p.shared() ? "по коду друга" : "твой", x2 + 8, TOP + 62,
+                p.shared() ? 0xFFFFE08A : UI.GRAY);
+        int y = TOP + 78, bottom = H - 86;
+        for (String line : ConfigStore.describe(p)) {
+            for (String part : wrap(line, HALF - 16)) {
+                if (y + 11 <= bottom) UI.text(ctx, part, x2 + 8, y, UI.GRAY);
+                y += 11;
+            }
+        }
+        int inner = HALF - 16;
+        button(ctx, x2 + 8, H - 83, inner, "Применить", () ->
+                Hud.notify(ConfigStore.apply(p) ? "Конфиг " + p.name() + " применён." : "Конфиг повреждён."));
+        button(ctx, x2 + 8, H - 65, inner, "Скопировать код", () -> {
+            client.keyboard.setClipboard(ConfigStore.code(p));
+            Hud.notify("Код скопирован. Отправь другу в мессенджере.");
+        });
+        confirmButton(ctx, x2 + 8, H - 47, inner, "write:" + p.name(), "Перезаписать нынешними", () ->
+                Hud.notify(ConfigStore.save(p.name()) != null ? "Конфиг обновлён." : "Не удалось сохранить."));
+        confirmButton(ctx, x2 + 8, H - 29, inner, "delete:" + p.name(), "Удалить", () -> {
+            ConfigStore.delete(p);
+            configSelected = "";
+        });
+    }
+
+    // переносит длинную строку по словам
+    private static List<String> wrap(String text, int width) {
+        List<String> out = new ArrayList<>();
+        String line = "";
+        for (String word : text.split(" ")) {
+            String next = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && UI.width(next) > width) {
+                out.add(line);
+                line = word;
+            } else {
+                line = next;
+            }
+        }
+        out.add(line);
+        return out;
     }
 
     // Кнопки листания длинных списков
@@ -579,7 +780,7 @@ public class MenuScreen extends Screen {
         option(ctx, x, TOP + 78, "Деды Морозы", c.winterShowSanta, () -> c.winterShowSanta = !c.winterShowSanta);
         option(ctx, x, TOP + 92, "Снеговики", c.winterShowSnowmen, () -> c.winterShowSnowmen = !c.winterShowSnowmen);
         slider(ctx, x + 8, TOP + 110, inner, "Густота снега", c.winterFlakes, 1, 100, v -> c.winterFlakes = v);
-        slider(ctx, x + 8, TOP + 134, inner, "Туман", c.winterFog, 1, 10, v -> c.winterFog = v);
+        slider(ctx, x + 8, TOP + 134, inner, "Туман (1 = нет)", c.winterFog, 1, 10, v -> c.winterFog = v);
         slider(ctx, x + 8, TOP + 158, inner, "Дед Мороз в минуту", c.winterSanta, 1, 10, v -> c.winterSanta = v);
         slider(ctx, x + 8, TOP + 182, inner, "Снеговики в чанке", c.winterSnowmen, 1, 10, v -> c.winterSnowmen = v);
         button(ctx, x + 8, TOP + 208, inner, "Применить снег и туман", () -> {
@@ -625,7 +826,7 @@ public class MenuScreen extends Screen {
         toggle(ctx, RIGHT - 32, TOP + 9, c.models, () -> c.models = !c.models);
         UI.text(ctx, "Модели для друзей", LEFT + 10, TOP + 33, UI.TEXT);
         toggle(ctx, RIGHT - 32, TOP + 31, c.modelsFriends, () -> c.modelsFriends = !c.modelsFriends);
-        String[] notes = {"Добрый толстый", "Белый хвост", "С морковкой", "С фонарём", "Рога и лёд"};
+        String[] notes = {"Добрый толстый", "Белый хвост", "С морковкой", "С фонарём", "С когтями", "Лосось и соус"};
         int w = (RIGHT - LEFT - 12) / 3;
         for (int i = 0; i < Cosmetics.NAMES.length; i++) {
             int type = i, x = LEFT + i % 3 * (w + 6), y = TOP + 61 + i / 3 * 78;

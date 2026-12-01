@@ -27,8 +27,24 @@ public class Config {
     public int pointKey = 66; // B
     public List<String> friends = new ArrayList<>();
 
-    public boolean winter = false, winterCover = true, winterRussian = false, winterBlizzard = true, winterSound = true;
-    public float winterFlakes = 60, winterFog = 4, winterSanta = 2, winterSnowmen = 2;
+    public boolean winter = false, winterCover = false, winterRussian = false, winterBlizzard = true, winterSound = true;
+    public float winterFlakes = 60, winterFog = 1, winterSanta = 2, winterSnowmen = 2;
+
+    // FT Helper: радиус в блоках и где центр (false: вокруг тебя, true: где упадёт)
+    public float[] ftRadius = {10, 3, 3, 10, 7, 5};
+    public boolean[] ftLanding = {false, false, false, false, true, true};
+    // Trajectory: лук, арбалет, трезубец, эндер-жемчуг, снежок
+    public boolean[] trajectory = {true, true, true, true, true};
+
+    // Smooth PvP
+    public boolean pvpCamera = true, pvpFov = true, pvpNoDistortion = true, pvpArmor = true, pvpItems = true,
+            pvpEffects = true, pvpKeys = true, pvpHitMarker = true, pvpLowHealth = true;
+    // большое число = прижать к правому или нижнему краю
+    public int armorX = 10000, armorY = 40, stockX = 10000, stockY = 108, effectsX = 10000, effectsY = 176,
+            keysX = 10000, keysY = 10000;
+    public SmoothPvp.Saved pvpSaved;
+
+    public int version = 0;           // для переноса настроек из старых версий
 
     public List<Command> commands = new ArrayList<>();
 
@@ -53,6 +69,47 @@ public class Config {
     // выключено, пока игрок сам не включит
     public boolean shareCoords = false, sharePoints = false;
 
+    private static float range(float value, float min, float max, float fallback) {
+        return Float.isFinite(value) ? Math.clamp(value, min, max) : fallback;
+    }
+
+    // всё, что пришло из файла или чужого кода, приводится к допустимым значениям
+    void sanitize() {
+        Config fresh = new Config();
+        if (enabled == null) enabled = new HashMap<>();
+        if (keys == null) keys = new HashMap<>();
+        enabled.values().removeIf(java.util.Objects::isNull);
+        keys.values().removeIf(java.util.Objects::isNull);
+        if (waypoints == null) waypoints = new ArrayList<>();
+        if (friends == null) friends = new ArrayList<>();
+        if (commands == null) commands = new ArrayList<>();
+        tapeDelay = range(tapeDelay, 0.1f, 10f, 1f);
+        zoomStrength = range(zoomStrength, 0.1f, 1f, 0.6f);
+        crossSize = range(crossSize, 1f, 10f, 4f);
+        winterFlakes = range(winterFlakes, 1f, 100f, 60f);
+        winterFog = range(winterFog, 1f, 10f, 1f);
+        winterSanta = range(winterSanta, 1f, 10f, 2f);
+        winterSnowmen = range(winterSnowmen, 1f, 10f, 2f);
+        crossStyle = Math.floorMod(crossStyle, Crosshair.STYLES.length);
+        crossColor = Math.floorMod(crossColor, Crosshair.COLOR_NAMES.length);
+        skyStyle = Math.clamp(skyStyle, 0, 5);
+        stretch = Math.floorMod(stretch, Stretch.NAMES.length);
+        killEffect = Math.floorMod(killEffect, KillEffects.NAMES.length);
+        modelType = Math.floorMod(modelType, Cosmetics.NAMES.length);
+        if (floorRain) floorIce = false;
+        if (shimmerColor == null || !shimmerColor.matches("[0-9a-fA-F]{0,6}")) shimmerColor = fresh.shimmerColor;
+        if (fakeNick == null) fakeNick = fresh.fakeNick;
+        if (fakeNick.length() > 16) fakeNick = fakeNick.substring(0, 16);
+        if (ftRadius == null || ftRadius.length != 6) ftRadius = fresh.ftRadius;
+        for (int i = 0; i < ftRadius.length; i++) ftRadius[i] = range(ftRadius[i], 1f, 30f, 5f);
+        if (ftLanding == null || ftLanding.length != 6) ftLanding = fresh.ftLanding;
+        if (trajectory == null || trajectory.length != 5) trajectory = fresh.trajectory;
+    }
+
+    static void replace(Config next) {
+        instance = next;
+    }
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Config instance;
 
@@ -68,13 +125,13 @@ public class Config {
                 // файла ещё нет или он повреждён
             }
             if (instance == null) instance = new Config();
-            instance.tapeDelay = Math.clamp(instance.tapeDelay, 0.1f, 10f);
-            instance.zoomStrength = Math.clamp(instance.zoomStrength, 0.1f, 1f);
-            instance.winterFlakes = Math.clamp(instance.winterFlakes, 1f, 100f);
-            instance.winterFog = Math.clamp(instance.winterFog, 1f, 10f);
-            instance.winterSanta = Math.clamp(instance.winterSanta, 1f, 10f);
-            instance.winterSnowmen = Math.clamp(instance.winterSnowmen, 1f, 10f);
-            instance.crossSize = Math.clamp(instance.crossSize, 1f, 10f);
+            if (instance.version < 213) {
+                // один раз выключаем то, из-за чего было плохо видно блоки
+                instance.winterCover = false;
+                instance.winterFog = 1;
+                instance.version = 213;
+            }
+            instance.sanitize();
         }
         return instance;
     }
@@ -89,11 +146,13 @@ public class Config {
 
     public static void reset() {
         Boost.restore();
+        SmoothPvp.restore();
         Config old = get();
         instance = new Config();
         instance.waypoints = old.waypoints;   // метки и друзей не удаляем
         instance.friends = old.friends;
         instance.commands = old.commands;
+        instance.version = old.version;
         save();
     }
 }

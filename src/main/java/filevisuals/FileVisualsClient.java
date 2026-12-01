@@ -1,6 +1,7 @@
 package filevisuals;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.util.ActionResult;
@@ -31,6 +32,11 @@ public class FileVisualsClient implements ClientModInitializer {
     private Set<Integer> commandKeys = new HashSet<>();
     private long lastCommand = -1000;
 
+    public static String version() {
+        return FabricLoader.getInstance().getModContainer("filevisuals")
+                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
+    }
+
     @Override
     public void onInitializeClient() {
         openKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -38,7 +44,7 @@ public class FileVisualsClient implements ClientModInitializer {
                 KeyBinding.Category.create(Identifier.of("filevisuals", "main"))));
 
         HudElementRegistry.addLast(Identifier.of("filevisuals", "hud"),
-                (context, tickCounter) -> Hud.render(context));
+                (context, tickCounter) -> Hud.render(context, tickCounter.getTickProgress(true)));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 
@@ -54,6 +60,7 @@ public class FileVisualsClient implements ClientModInitializer {
                 Hud.notify(name + " в друзьях, удар отменён.");
                 return ActionResult.FAIL;
             }
+            SmoothPvp.hit();
             PvpSave.startCombat();
             KillEffects.hit((PlayerEntity) entity);
             return ActionResult.PASS;
@@ -75,6 +82,7 @@ public class FileVisualsClient implements ClientModInitializer {
             return;
         }
         Config config = Config.get();
+        Shaders.refresh();
 
         // Бинды функций работают только в игре, не в чате и не в меню
         for (Module m : Module.values()) {

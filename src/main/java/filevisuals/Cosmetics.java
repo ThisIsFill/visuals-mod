@@ -15,7 +15,7 @@ import java.util.UUID;
 
 // Вкладка Models. Модель вместо игрока видна только на твоём экране.
 public final class Cosmetics {
-    public static final String[] NAMES = {"Дед Мороз", "Аниме девочка", "Снеговик", "Гуль", "Снежный зверь"};
+    public static final String[] NAMES = {"Дед Мороз", "Аниме девочка", "Снеговик", "Гуль", "Бледный монстр", "Пачка чипсов"};
     private static final double RANGE = 48 * 48;
     private static final float SCALE = 0.95f;
 
@@ -31,11 +31,12 @@ public final class Cosmetics {
             case 2 -> ModelData.SNOWMAN;
             case 3 -> ModelData.GHOUL;
             case 4 -> ModelData.BEAST;
+            case 5 -> ModelData.CHIPS;
             default -> ModelData.SANTA;
         };
     }
 
-    // снежный зверь крупнее остальных: около 2,5 блока вместе с шипами
+    // бледный монстр крупнее остальных
     private static float scale(int type) {
         return type == 4 ? 1.2f : SCALE;
     }
@@ -46,6 +47,7 @@ public final class Cosmetics {
             case 2 -> ModelData.SNOWMAN_GROUPS;
             case 3 -> ModelData.GHOUL_GROUPS;
             case 4 -> ModelData.BEAST_GROUPS;
+            case 5 -> ModelData.CHIPS_GROUPS;
             default -> ModelData.SANTA_GROUPS;
         };
     }

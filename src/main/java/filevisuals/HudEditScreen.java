@@ -30,7 +30,7 @@ public class HudEditScreen extends Screen {
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         for (int p = 0; p < Hud.PANELS; p++) {
-            int[] at = Hud.pos(p), size = Hud.size(p, true);
+            int[] size = Hud.size(p, true), at = Hud.shownAt(p, size, width, height);
             if (click.x() >= at[0] && click.x() < at[0] + size[0] && click.y() >= at[1] && click.y() < at[1] + size[1]) {
                 dragging = p;
                 offsetX = (int) click.x() - at[0];

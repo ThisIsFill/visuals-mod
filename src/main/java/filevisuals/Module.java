@@ -11,7 +11,11 @@ public enum Module {
     CROSSHAIR("Crosshair", 2),
     TARGET_HUD("Target HUD", 2),
     STREAMER("Streamer Mode", 2),
-    BOOST_FPS("Boost FPS", 2);
+    BOOST_FPS("Boost FPS", 2),
+    // у этих двух свои страницы во вкладке Visuals
+    FT_HELPER("FT Helper", -1),
+    TRAJECTORY("Trajectory", -1),
+    SMOOTH_PVP("Smooth PvP", -1);   // стоит во вкладке Combat
 
     public final String title;
     public final int tab;
@@ -29,6 +33,9 @@ public enum Module {
         boolean on = !enabled();
         if (this == BOOST_FPS) {
             if (on) Boost.apply(); else Boost.restore();
+        }
+        if (this == SMOOTH_PVP) {
+            if (on) SmoothPvp.apply(); else SmoothPvp.restore();
         }
         Config.get().enabled.put(name(), on);
         Config.save();

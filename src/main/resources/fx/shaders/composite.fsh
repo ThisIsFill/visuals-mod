@@ -41,6 +41,21 @@ vec3 customSky(vec3 dir) {
 #endif
 }
 
+// цвет освещения блоков для каждого неба
+vec3 skyLight() {
+#if SKY_STYLE == 1
+    return vec3(1.03, 0.95, 1.10);
+#elif SKY_STYLE == 2
+    return vec3(0.94, 1.05, 1.03);
+#elif SKY_STYLE == 3
+    return vec3(1.10, 0.98, 0.90);
+#elif SKY_STYLE == 4
+    return vec3(0.95, 0.98, 1.08);
+#else
+    return vec3(0.97, 1.00, 1.05);
+#endif
+}
+
 vec3 skyIn(vec3 dir) {
 #if SKY_STYLE > 0
     return customSky(dir);
@@ -84,21 +99,6 @@ float ripple(vec2 at, float time) {
     return result;
 }
 
-// расстояние до края ячейки: из него получаются трещины во льду
-float cracks(vec2 at) {
-    vec2 cell = floor(at);
-    float first = 9.0, second = 9.0;
-    for (int x = -1; x <= 1; x++) {
-        for (int y = -1; y <= 1; y++) {
-            vec2 c = cell + vec2(x, y);
-            vec2 point = c + vec2(hash13(vec3(c, 1.0)), hash13(vec3(c, 2.0)));
-            float d = length(at - point);
-            if (d < first) { second = first; first = d; } else if (d < second) second = d;
-        }
-    }
-    return second - first;
-}
-
 vec3 floorEffect(vec3 color, vec3 view, vec3 world, vec3 normal) {
     // только горизонтальные поверхности ниже глаз
     float mask = smoothstep(0.92, 0.98, normal.y) * smoothstep(-0.7, -1.2, world.y)
@@ -120,19 +120,11 @@ vec3 floorEffect(vec3 color, vec3 view, vec3 world, vec3 normal) {
     color = mix(color, mix(wet, mirror, amount), mask);
     color += vec3(0.55, 0.65, 0.75) * wave * 0.07 * mask;
 #elif FLOOR_MODE == 2
-    // лёд: лёгкий голубой оттенок, тонкие трещины и искры. Текстуры блоков остаются видны
-    float bumps = fbm(vec3(at * 1.4, 2.0)) - 0.5;
-    vec3 n = normalize(vec3(bumps * 0.05, 1.0, bumps * 0.04));
-    vec3 r = reflect(incoming, n);
+    // обычный лёд: ровный лёгкий голубой оттенок и слабое отражение, все блоки видно
+    vec3 r = reflect(incoming, vec3(0.0, 1.0, 0.0));
     vec3 mirror = reflection(view, normalize(mat3(gbufferModelView) * r), r);
-    vec3 ice = color * vec3(0.84, 1.00, 1.18) + vec3(0.030, 0.070, 0.115);
-    ice = mix(ice, mirror, 0.07 + 0.35 * fresnel);
-    vec2 bent = at + vec2(fbm(vec3(at * 1.3, 4.0)), fbm(vec3(at * 1.3, 11.0))) * 0.55;
-    float line = 1.0 - smoothstep(0.0, 0.025, cracks(bent * 0.62));
-    ice += vec3(0.65, 0.85, 1.0) * line * 0.24 * (1.0 - smoothstep(20.0, 55.0, length(world)));
-    float spark = step(0.9975, hash13(vec3(floor(at * 16.0), 5.0)));
-    ice += spark * pow(0.5 + 0.5 * sin(frameTimeCounter * 2.4 + dot(floor(at * 16.0), vec2(1.7, 2.9)) + incoming.x * 20.0), 8.0) * 0.4;
-    color = mix(color, ice, mask);
+    vec3 ice = color * vec3(0.90, 1.02, 1.12) + vec3(0.010, 0.025, 0.045);
+    color = mix(color, mix(ice, mirror, 0.04 + 0.20 * fresnel), mask);
 #endif
 
 #if FLOOR_SHIMMER
@@ -163,11 +155,9 @@ void main() {
 #endif
     } else if (depth > 0.56 && texture(depthtex1, uv).r - depth < 1e-7) {
         // руку не трогаем; воду и стекло тоже: если глубины различаются, перед нами они
-#if SKY_STYLE == 1
-        float light = dot(color, vec3(0.299, 0.587, 0.114));
-        color *= mix(vec3(0.97, 0.92, 1.08), vec3(1.03, 0.99, 1.03), smoothstep(0.15, 0.75, light));
-        // тени подсветлены, чтобы всё было хорошо видно
-        color = pow(max(color, 0.0), vec3(0.84)) + vec3(0.025, 0.012, 0.045) * (1.0 - light);
+#if SKY_STYLE > 0
+        // только мягкий свет в цвет неба: без дымки и без изменения яркости теней
+        color *= skyLight();
 #endif
 #if SKY_STYLE == 5
         color = snowCover(color, world, normal, uv);
@@ -175,13 +165,6 @@ void main() {
 #endif
 #if FLOOR_SHIMMER || FLOOR_MODE > 0
         color = floorEffect(color, view, world, normal);
-#endif
-#if SKY_STYLE == 1
-        if (isEyeInWater == 0) {
-            float fog = smoothstep(far * 0.70, far * 1.05, length(world)) * 0.75;
-            vec3 haze = vec3(0.17, 0.09, 0.28) + vec3(0.30, 0.12, 0.28) * pow(max(dot(dir, SUN_DIR), 0.0), 6.0);
-            color = mix(color, haze, fog);
-        }
 #endif
     }
 #if SKY_STYLE == 5

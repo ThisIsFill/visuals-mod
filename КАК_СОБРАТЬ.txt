@@ -2,7 +2,7 @@
 1. Установи JDK 21 и Gradle 9.2.1.
 2. Распакуй архив, открой командную строку в папке FileVisuals.
 3. Напиши: gradle build
-4. Готовый мод: build/libs/filevisuals-2.11.0.jar (не тот, что с -sources).
+4. Готовый мод: build/libs/filevisuals-3.0.0.jar (не тот, что с -sources).
 
 СБОРКА ЧЕРЕЗ GITHUB (ничего не надо устанавливать)
 1. Создай репозиторий на github.com.
@@ -14,5 +14,6 @@
 
 УСТАНОВКА
 1. Установи Fabric Loader для Minecraft 1.21.11 (fabricmc.net).
-2. В папку mods положи Fabric API для 1.21.11 и filevisuals-2.2.0.jar.
+2. В папку mods положи Fabric API для 1.21.11 и filevisuals-3.0.0.jar.
+   Старый jar FileVisuals из mods удали, должен остаться только новый.
 3. В игре нажми правый Shift.

@@ -19,12 +19,13 @@ public final class Hud {
         noteAt = Util.getMeasuringTimeMs();
     }
 
-    // Мини-меню: 0 = информация, 1 = бинды, 2 = координаты, 3 = цель
-    public static final int PANELS = 4;
+    // Мини-меню: 0 = информация, 1 = бинды, 2 = координаты, 3 = цель, 4..7 = Smooth PvP
+    public static final int PANELS = 8;
 
     // Первая строка каждого списка это заголовок. Пустой список = не показывать.
     private static List<String> lines(int panel, boolean editing) {
         MinecraftClient mc = MinecraftClient.getInstance();
+        if (panel >= 4) return panel == 7 ? new ArrayList<>(List.of("Клавиши")) : SmoothPvp.lines(panel, editing);
         List<String> out = new ArrayList<>();
         if (panel == 0) {
             int ping = 0;
@@ -62,6 +63,7 @@ public final class Hud {
     }
 
     private static boolean visible(int panel) {
+        if (panel >= 4) return SmoothPvp.panelVisible(panel);
         return panel == 3 ? Module.TARGET_HUD.enabled() : Module.HUD.enabled();
     }
 
@@ -71,7 +73,11 @@ public final class Hud {
             case 0 -> new int[]{c.infoX, c.infoY};
             case 1 -> new int[]{c.bindsX, c.bindsY};
             case 2 -> new int[]{c.coordsX, c.coordsY};
-            default -> new int[]{c.targetX, c.targetY};
+            case 3 -> new int[]{c.targetX, c.targetY};
+            case 4 -> new int[]{c.armorX, c.armorY};
+            case 5 -> new int[]{c.stockX, c.stockY};
+            case 6 -> new int[]{c.effectsX, c.effectsY};
+            default -> new int[]{c.keysX, c.keysY};
         };
     }
 
@@ -81,11 +87,22 @@ public final class Hud {
             case 0 -> { c.infoX = x; c.infoY = y; }
             case 1 -> { c.bindsX = x; c.bindsY = y; }
             case 2 -> { c.coordsX = x; c.coordsY = y; }
-            default -> { c.targetX = x; c.targetY = y; }
+            case 3 -> { c.targetX = x; c.targetY = y; }
+            case 4 -> { c.armorX = x; c.armorY = y; }
+            case 5 -> { c.stockX = x; c.stockY = y; }
+            case 6 -> { c.effectsX = x; c.effectsY = y; }
+            default -> { c.keysX = x; c.keysY = y; }
         }
     }
 
+    // где панель на самом деле нарисована: не выходит за края экрана
+    public static int[] shownAt(int panel, int[] size, int screenW, int screenH) {
+        int[] at = pos(panel);
+        return new int[]{Math.max(0, Math.min(at[0], screenW - size[0])), Math.max(0, Math.min(at[1], screenH - size[1]))};
+    }
+
     public static int[] size(int panel, boolean editing) {
+        if (panel == 7) return new int[]{SmoothPvp.KEYS_W, SmoothPvp.KEYS_H};
         List<String> lines = panel == 3 && !editing ? targetLines() : lines(panel, editing);
         int w = 70;
         for (String s : lines) w = Math.max(w, UI.width(s));
@@ -109,20 +126,32 @@ public final class Hud {
             if (!editing && !visible(p)) continue;
             List<String> lines = p == 3 && !editing ? targetLines() : lines(p, editing);
             if (lines.isEmpty()) continue;
-            int[] size = size(p, editing), at = pos(p);
-            int x = Math.max(0, Math.min(at[0], sw - size[0])), y = Math.max(0, Math.min(at[1], sh - size[1]));
+            int[] size = size(p, editing), at = shownAt(p, size, sw, sh);
+            int x = at[0], y = at[1];
+            if (p == 7) {
+                SmoothPvp.drawKeys(ctx, x, y);
+                continue;
+            }
             UI.panel(ctx, x, y, size[0], size[1], 7, UI.BG);
             for (int i = 0; i < lines.size(); i++) {
-                UI.text(ctx, lines.get(i), x + 8, y + 6 + i * 12 + (i > 0 ? 3 : 0), i == 0 ? UI.TEXT : 0xFFB9B9C1);
+                String line = lines.get(i);
+                boolean warn = p >= 4 && line.startsWith("!");
+                UI.text(ctx, warn ? line.substring(1) : line, x + 8, y + 6 + i * 12 + (i > 0 ? 3 : 0),
+                        warn ? 0xFFFF5C5C : i == 0 ? UI.TEXT : 0xFFB9B9C1);
             }
             if (lines.size() > 1) ctx.fill(x + 6, y + 18, x + size[0] - 6, y + 19, UI.LINE);
         }
     }
 
-    public static void render(DrawContext ctx) {
+    public static void render(DrawContext ctx, float tickDelta) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.options.hudHidden) return;
         Winter.drawBlizzard(ctx);   // под всеми мини-меню
+        if (mc.currentScreen == null && mc.player != null && mc.world != null) {
+            Trajectory.render(ctx, tickDelta);
+            FtHelper.render(ctx, tickDelta);
+            SmoothPvp.renderOverlay(ctx);
+        }
         if (!(mc.currentScreen instanceof HudEditScreen)) {
             Waypoints.render(ctx);
             drawPanels(ctx, false);

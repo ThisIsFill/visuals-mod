@@ -29,13 +29,13 @@ vec3 snowCover(vec3 color, vec3 world, vec3 normal, vec2 screen) {
 }
 
 vec3 winterAir(vec3 color, vec3 dir, float dist) {
-    // туман от 1 (еле заметный) до 10 (густой)
-    float thick = mix(0.0016, 0.022, (float(WINTER_FOG) - 1.0) / 9.0);
-    float fog = 1.0 - exp(-max(dist - 6.0, 0.0) * thick);
+    // 1 — тумана нет совсем, 10 — лёгкая дымка вдалеке
+    float thick = (float(WINTER_FOG) - 1.0) / 9.0 * 0.007;
+    float fog = 1.0 - exp(-max(dist - 24.0, 0.0) * thick);
     float outside = float(eyeBrightnessSmooth.y) / 240.0;
     vec3 haze = mix(vec3(0.66, 0.72, 0.84), vec3(0.30, 0.38, 0.55), clamp(dir.y * 1.5, 0.0, 1.0))
               * clamp(0.55 + dot(skyColor, vec3(0.33)) * 0.7, 0.5, 1.0);
-    return mix(color, haze, clamp(fog, 0.0, 0.88) * mix(0.35, 1.0, outside));
+    return mix(color, haze, clamp(fog, 0.0, 0.50) * mix(0.35, 1.0, outside));
 }
 
 // снежинки на разной глубине: за стенами их не видно
