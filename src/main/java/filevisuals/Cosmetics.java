@@ -15,6 +15,14 @@ import java.util.UUID;
 
 // Вкладка Models. Модель вместо игрока видна только на твоём экране.
 public final class Cosmetics {
+    // в игре остались только эти три модели
+    public static final int[] ALLOWED = {0, 2, 4};
+
+    public static boolean allowed(int type) {
+        for (int a : ALLOWED) if (a == type) return true;
+        return false;
+    }
+
     public static final String[] NAMES = {"Дед Мороз", "Аниме девочка", "Снеговик", "Гуль", "Бледный монстр", "Пачка чипсов"};
     private static final double RANGE = 48 * 48;
     private static final float SCALE = 0.95f;
@@ -73,7 +81,7 @@ public final class Cosmetics {
             world = mc.world;
         }
         if (world == null || mc.player == null) return;
-        int type = Math.floorMod(Config.get().modelType, NAMES.length);
+        int type = allowed(Config.get().modelType) ? Config.get().modelType : 0;
         Set<UUID> seen = new HashSet<>();
         for (PlayerEntity p : world.getPlayers()) {
             if (!wants(mc, p)) continue;

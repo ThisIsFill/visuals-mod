@@ -19,8 +19,8 @@ public final class Hud {
         noteAt = Util.getMeasuringTimeMs();
     }
 
-    // Мини-меню: 0 = информация, 1 = бинды, 2 = координаты, 3 = цель, 4..7 = Smooth PvP
-    public static final int PANELS = 8;
+    // Мини-меню: 0 = информация, 1 = бинды, 2 = координаты, 3 = цель, 4 = броня, 5 = запас, 6 = эффекты, 7 = клавиши, 8 = музыка, 9 = эффекты цели, 10 = удары по тебе
+    public static final int PANELS = 11;
 
     // Первая строка каждого списка это заголовок. Пустой список = не показывать.
     private static List<String> lines(int panel, boolean editing) {
@@ -55,11 +55,9 @@ public final class Hud {
         return out;
     }
 
-    // Игрок под прицелом. Невидимых не показываем совсем, чтобы не выдавать их.
+    // Игрок под прицелом или тот, кого ты только что ударил. Невидимых не показываем совсем.
     private static PlayerEntity target() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.targetedEntity instanceof PlayerEntity p && !p.isInvisible() && !p.isInvisibleTo(mc.player)) return p;
-        return null;
+        return LastTarget.aimed();
     }
 
     private static boolean visible(int panel) {
@@ -77,7 +75,10 @@ public final class Hud {
             case 4 -> new int[]{c.armorX, c.armorY};
             case 5 -> new int[]{c.stockX, c.stockY};
             case 6 -> new int[]{c.effectsX, c.effectsY};
-            default -> new int[]{c.keysX, c.keysY};
+            case 7 -> new int[]{c.keysX, c.keysY};
+            case 8 -> new int[]{c.musicX, c.musicY};
+            case 9 -> new int[]{c.tfxX, c.tfxY};
+            default -> new int[]{c.hitsX, c.hitsY};
         };
     }
 
@@ -91,7 +92,10 @@ public final class Hud {
             case 4 -> { c.armorX = x; c.armorY = y; }
             case 5 -> { c.stockX = x; c.stockY = y; }
             case 6 -> { c.effectsX = x; c.effectsY = y; }
-            default -> { c.keysX = x; c.keysY = y; }
+            case 7 -> { c.keysX = x; c.keysY = y; }
+            case 8 -> { c.musicX = x; c.musicY = y; }
+            case 9 -> { c.tfxX = x; c.tfxY = y; }
+            default -> { c.hitsX = x; c.hitsY = y; }
         }
     }
 
@@ -114,7 +118,9 @@ public final class Hud {
         PlayerEntity p = target();
         if (p != null) {
             out.add(p.getName().getString());
-            out.add("♥ " + (int) Math.ceil(p.getHealth()) + " / " + (int) Math.ceil(p.getMaxHealth()));
+            float absorption = p.getAbsorptionAmount();
+            out.add("♥ " + (int) Math.ceil(p.getHealth()) + " / " + (int) Math.ceil(p.getMaxHealth())
+                    + (absorption > 0 ? "  + " + (int) Math.ceil(absorption) : ""));
         }
         return out;
     }
@@ -150,6 +156,7 @@ public final class Hud {
         if (mc.currentScreen == null && mc.player != null && mc.world != null) {
             Trajectory.render(ctx, tickDelta);
             FtHelper.render(ctx, tickDelta);
+            Zone.render(ctx, tickDelta);
             SmoothPvp.renderOverlay(ctx);
         }
         if (!(mc.currentScreen instanceof HudEditScreen)) {

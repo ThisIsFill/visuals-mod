@@ -30,6 +30,7 @@ public final class KillEffects {
     private static final Random RANDOM = new Random();
 
     private static final Map<UUID, Long> attacked = new HashMap<>();
+    private static final Map<UUID, Vec3d> lastSeen = new HashMap<>();
     private static final List<Effect> effects = new ArrayList<>();
     private static ClientWorld world;
     private static long ticks = 0;
@@ -42,26 +43,42 @@ public final class KillEffects {
 
     public static void hit(PlayerEntity victim) {
         attacked.put(victim.getUuid(), ticks);
+        lastSeen.put(victim.getUuid(), new Vec3d(victim.getX(), victim.getY(), victim.getZ()));
     }
 
     public static void tick(MinecraftClient mc) {
         if (mc.world != world) {
             effects.clear();
             attacked.clear();
+            lastSeen.clear();
             world = mc.world;
         }
         if (world == null || mc.player == null || mc.isPaused()) return;
         ticks++;
-        // убийство: игрок, которого ты недавно бил, умер у тебя на глазах
+        // убийство: игрок, которого ты недавно бил, умер или сразу пропал из мира (на серверах так бывает часто)
         if (!attacked.isEmpty()) {
+            java.util.Set<UUID> present = new java.util.HashSet<>();
             for (PlayerEntity p : world.getPlayers()) {
+                present.add(p.getUuid());
                 Long at = attacked.get(p.getUuid());
-                if (at != null && ticks - at <= ATTACK_MEMORY && (p.isDead() || p.getHealth() <= 0)) {
+                if (at == null) continue;
+                lastSeen.put(p.getUuid(), new Vec3d(p.getX(), p.getY(), p.getZ()));
+                if (ticks - at <= ATTACK_MEMORY && (p.isDead() || p.getHealth() <= 0)) {
                     attacked.remove(p.getUuid());
-                    play(Config.get().killEffect, new Vec3d(p.getX(), p.getY(), p.getZ()));
+                    play(Config.get().killEffect, lastSeen.remove(p.getUuid()));
                 }
             }
-            attacked.values().removeIf(at -> ticks - at > ATTACK_MEMORY);
+            for (Iterator<Map.Entry<UUID, Long>> it = attacked.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<UUID, Long> entry = it.next();
+                if (ticks - entry.getValue() > ATTACK_MEMORY) {
+                    it.remove();
+                    lastSeen.remove(entry.getKey());
+                } else if (!present.contains(entry.getKey()) && ticks - entry.getValue() <= 100 && lastSeen.get(entry.getKey()) != null) {
+                    // пропал меньше чем через 5 секунд после твоего удара
+                    play(Config.get().killEffect, lastSeen.remove(entry.getKey()));
+                    it.remove();
+                }
+            }
         }
         for (Iterator<Effect> it = effects.iterator(); it.hasNext(); ) {
             Effect e = it.next();

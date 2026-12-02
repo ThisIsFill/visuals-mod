@@ -43,6 +43,27 @@ public class Config {
     public int armorX = 10000, armorY = 40, stockX = 10000, stockY = 108, effectsX = 10000, effectsY = 176,
             keysX = 10000, keysY = 10000;
     public SmoothPvp.Saved pvpSaved;
+    // удар: подсветка оружия на панели предметов
+    public boolean pvpHitWeapon = true;
+    public String hitColor = "FF3030";
+    // мини-меню HUD
+    public boolean hudMusic = true, hudTargetEffects = true, hudHits = true;
+    public int musicX = 10000, musicY = 4, tfxX = 150, tfxY = 6, hitsX = 150, hitsY = 90;
+    // Trajectory
+    public String trajColor = "FFFFFF";
+    public int trajThick = 1;
+    public boolean trajMarker = true, trajTime = true, trajEntities = true;
+    // FT Helper: сколько секунд держится трапка и пласт, таймер вкл/выкл
+    public float[] ftDuration = {15, 15, 15, 15, 15, 15};
+    public boolean ftTimer = true;
+    // Zone
+    public int zoneShape = 0, zoneStyle = 0;
+    public float zoneRadius = 4;
+    public String zoneIdle = "FFFFFF", zoneAlert = "FF3030";
+    // музыка
+    public float musicVolume = 0.5f;
+    public boolean musicShuffle = false, musicRepeat = false;
+    public String musicPlaylist = "";
 
     public int version = 0;           // для переноса настроек из старых версий
 
@@ -68,6 +89,15 @@ public class Config {
     public String relayAddress = "", groupLogin = "", groupPassword = "";
     // выключено, пока игрок сам не включит
     public boolean shareCoords = false, sharePoints = false;
+
+    // шесть цифр цвета, иначе запасной
+    static String hex(String value, String fallback) {
+        return value != null && value.matches("[0-9a-fA-F]{6}") ? value.toUpperCase() : fallback;
+    }
+
+    public static int rgb(String hex) {
+        return 0xFF000000 | Integer.parseInt(hex, 16);
+    }
 
     private static float range(float value, float min, float max, float fallback) {
         return Float.isFinite(value) ? Math.clamp(value, min, max) : fallback;
@@ -104,6 +134,19 @@ public class Config {
         for (int i = 0; i < ftRadius.length; i++) ftRadius[i] = range(ftRadius[i], 1f, 30f, 5f);
         if (ftLanding == null || ftLanding.length != 6) ftLanding = fresh.ftLanding;
         if (trajectory == null || trajectory.length != 5) trajectory = fresh.trajectory;
+        if (ftDuration == null || ftDuration.length != 6) ftDuration = fresh.ftDuration;
+        for (int i = 0; i < ftDuration.length; i++) ftDuration[i] = range(ftDuration[i], 1f, 120f, 15f);
+        trajColor = hex(trajColor, "FFFFFF");
+        zoneIdle = hex(zoneIdle, "FFFFFF");
+        zoneAlert = hex(zoneAlert, "FF3030");
+        hitColor = hex(hitColor, "FF3030");
+        trajThick = Math.clamp(trajThick, 1, 3);
+        zoneShape = Math.floorMod(zoneShape, 2);
+        zoneStyle = Math.floorMod(zoneStyle, 2);
+        zoneRadius = range(zoneRadius, 1f, 30f, 4f);
+        musicVolume = range(musicVolume, 0f, 1f, 0.5f);
+        if (musicPlaylist == null || musicPlaylist.length() > 40) musicPlaylist = "";
+        if (!Cosmetics.allowed(modelType)) modelType = 0;
     }
 
     static void replace(Config next) {

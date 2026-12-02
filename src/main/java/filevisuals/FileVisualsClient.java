@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.util.ActionResult;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -50,6 +51,10 @@ public class FileVisualsClient implements ClientModInitializer {
 
         ClientSendMessageEvents.ALLOW_COMMAND.register(PvpSave::allowCommand);
         PvpSave.register();
+        UseItemCallback.EVENT.register((player, world, hand) -> {
+            if (world.isClient()) FtHelper.used(player.getStackInHand(hand));
+            return ActionResult.PASS;
+        });
 
         // No Friend Damage отменяет только удар рукой или оружием по другу
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
@@ -63,11 +68,42 @@ public class FileVisualsClient implements ClientModInitializer {
             SmoothPvp.hit();
             PvpSave.startCombat();
             KillEffects.hit((PlayerEntity) entity);
+            LastTarget.hit((PlayerEntity) entity);
             return ActionResult.PASS;
         });
     }
 
+    private boolean mouseWasDown;
+    private long lastMusicClick;
+
+    // двойной клик по мини-меню музыки открывает вкладку Music (работает, когда открыт чат или другое окно)
+    private void musicDoubleClick(MinecraftClient client) {
+        if (client.currentScreen == null || client.currentScreen instanceof MenuScreen
+                || client.currentScreen instanceof HudEditScreen || !SmoothPvp.panelVisible(8)) {
+            mouseWasDown = false;
+            return;
+        }
+        boolean down = GLFW.glfwGetMouseButton(client.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        if (down && !mouseWasDown) {
+            double mx = client.mouse.getX() * client.getWindow().getScaledWidth() / client.getWindow().getWidth();
+            double my = client.mouse.getY() * client.getWindow().getScaledHeight() / client.getWindow().getHeight();
+            int[] size = Hud.size(8, false);
+            int[] at = Hud.shownAt(8, size, client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
+            if (mx >= at[0] && mx < at[0] + size[0] && my >= at[1] && my < at[1] + size[1]) {
+                long now = Util.getMeasuringTimeMs();
+                if (now - lastMusicClick < 450) {
+                    lastMusicClick = 0;
+                    MenuScreen.openMusic();
+                } else {
+                    lastMusicClick = now;
+                }
+            }
+        }
+        mouseWasDown = down;
+    }
+
     private void tick(MinecraftClient client) {
+        musicDoubleClick(client);
         while (openKey.wasPressed()) {
             if (client.currentScreen == null) client.setScreen(new MenuScreen());
         }

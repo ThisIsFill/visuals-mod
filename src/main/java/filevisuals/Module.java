@@ -15,7 +15,8 @@ public enum Module {
     // у этих двух свои страницы во вкладке Visuals
     FT_HELPER("FT Helper", -1),
     TRAJECTORY("Trajectory", -1),
-    SMOOTH_PVP("Smooth PvP", -1);   // стоит во вкладке Combat
+    SMOOTH_PVP("Smooth PvP", -1),   // страницы во вкладке Combat
+    ZONE("Zone", -1);
 
     public final String title;
     public final int tab;

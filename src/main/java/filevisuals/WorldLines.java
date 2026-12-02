@@ -89,9 +89,38 @@ public final class WorldLines {
         ctx.getMatrices().popMatrix();
     }
 
+    // точка на экране или null, если она за спиной
+    public double[] project(Vec3d p) {
+        double[] v = local(p);
+        if (v[2] < 0.2) return null;
+        return screen(v);
+    }
+
+    // подпись у точки мира
+    public void label(String text, Vec3d p, int color) {
+        double[] s = project(p);
+        if (s == null || s[0] < 0 || s[1] < 0 || s[0] > width || s[1] > height) return;
+        int w = UI.width(text) + 8;
+        UI.round(ctx, (int) s[0] - w / 2, (int) s[1] - 7, w, 14, 4, 0xB0141416);
+        UI.center(ctx, text, (int) s[0], (int) s[1] - 4, color);
+    }
+
+    // горизонтальный квадрат
+    public void square(Vec3d centre, double half, int thickness, int color) {
+        Vec3d a = new Vec3d(centre.x - half, centre.y, centre.z - half), b = new Vec3d(centre.x + half, centre.y, centre.z - half),
+                c = new Vec3d(centre.x + half, centre.y, centre.z + half), d = new Vec3d(centre.x - half, centre.y, centre.z + half);
+        line(a, b, thickness, color);
+        line(b, c, thickness, color);
+        line(c, d, thickness, color);
+        line(d, a, thickness, color);
+    }
+
     // горизонтальный круг
     public void circle(Vec3d centre, double radius, int thickness, int color) {
-        int steps = 72;
+        circle(centre, radius, thickness, color, 72);
+    }
+
+    public void circle(Vec3d centre, double radius, int thickness, int color, int steps) {
         Vec3d last = new Vec3d(centre.x + radius, centre.y, centre.z);
         for (int i = 1; i <= steps; i++) {
             double a = Math.PI * 2 * i / steps;

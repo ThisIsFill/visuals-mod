@@ -20,7 +20,10 @@ public class LightmapMixin {
 
     @Inject(method = "update", at = @At("TAIL"), require = 0)
     private void filevisuals$fullBright(float tickProgress, CallbackInfo ci) {
-        if (Module.FULL_BRIGHT.enabled()) {
+        // с шейдером-небом свет мира ночной, и земля выходит чёрной: тогда тоже всё освещаем
+        boolean skyShader = filevisuals.Config.get().skyStyle >= 1 && filevisuals.Config.get().skyStyle <= 4
+                && filevisuals.Shaders.fxActive();
+        if (Module.FULL_BRIGHT.enabled() || skyShader) {
             RenderSystem.getDevice().createCommandEncoder().clearColorTexture(glTexture, -1);
         }
     }

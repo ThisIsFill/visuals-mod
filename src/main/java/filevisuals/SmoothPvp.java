@@ -4,6 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.Registries;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -73,21 +75,28 @@ public final class SmoothPvp {
 
     // ---------- мини-меню ----------
 
-    // панели 4..7: броня, запас, эффекты, клавиши
+    // панели 4..10 это мини-меню HUD, показываются при включённом HUD
     public static boolean panelVisible(int panel) {
         Config c = Config.get();
-        return on(switch (panel) {
+        if (!Module.HUD.enabled()) return false;
+        return switch (panel) {
             case 4 -> c.pvpArmor;
             case 5 -> c.pvpItems;
             case 6 -> c.pvpEffects;
-            default -> c.pvpKeys;
-        });
+            case 7 -> c.pvpKeys;
+            case 8 -> c.hudMusic;
+            case 9 -> c.hudTargetEffects;
+            default -> c.hudHits;
+        };
     }
 
     // строки панели. Первая это заголовок, строка с «!» рисуется красным. Пусто: панель скрыта
     public static List<String> lines(int panel, boolean editing) {
         MinecraftClient mc = MinecraftClient.getInstance();
         List<String> out = new ArrayList<>();
+        if (panel == 8) return Music.lines(editing);
+        if (panel == 9) return targetEffects(editing);
+        if (panel == 10) return hitsTaken(editing);
         if (panel == 4) {
             out.add("Броня");
             if (mc.player != null) {
@@ -96,8 +105,9 @@ public final class SmoothPvp {
                 for (int i = 0; i < slots.length; i++) {
                     ItemStack stack = mc.player.getEquippedStack(slots[i]);
                     if (stack.isEmpty() || !stack.isDamageable()) continue;
-                    int left = (stack.getMaxDamage() - stack.getDamage()) * 100 / Math.max(1, stack.getMaxDamage());
-                    out.add((left < 15 ? "!" : "") + names[i] + "  " + left + "%");
+                    int left = stack.getMaxDamage() - stack.getDamage();
+                    boolean low = left * 100 < stack.getMaxDamage() * 15;
+                    out.add((low ? "!" : "") + names[i] + " " + material(stack) + "  " + left + "/" + stack.getMaxDamage());
                 }
             }
         } else if (panel == 5) {
@@ -122,6 +132,58 @@ public final class SmoothPvp {
         if (out.size() == 1) {
             if (!editing) return new ArrayList<>();
             out.add("пусто");
+        }
+        return out;
+    }
+
+    // материал по названию предмета: diamond_helmet даёт «алмаз»
+    private static String material(ItemStack stack) {
+        String id = Registries.ITEM.getId(stack.getItem()).getPath();
+        String prefix = id.contains("_") ? id.substring(0, id.indexOf('_')) : id;
+        return switch (prefix) {
+            case "netherite" -> "незерит";
+            case "diamond" -> "алмаз";
+            case "iron" -> "железо";
+            case "golden" -> "золото";
+            case "chainmail" -> "кольчуга";
+            case "leather" -> "кожа";
+            case "turtle" -> "черепаха";
+            case "elytra" -> "элитры";
+            default -> prefix;
+        };
+    }
+
+    private static List<String> targetEffects(boolean editing) {
+        List<String> out = new ArrayList<>();
+        PlayerEntity p = LastTarget.recent();
+        if (p == null) {
+            if (!editing) return out;
+            out.add("Эффекты цели");
+            out.add("Сила 2  0:30");
+            return out;
+        }
+        out.add("Эффекты: " + UI.trim(p.getName().getString(), 90));
+        for (StatusEffectInstance effect : p.getStatusEffects()) {
+            int seconds = effect.getDuration() / 20;
+            String time = effect.isInfinite() ? "∞" : seconds / 60 + ":" + String.format("%02d", seconds % 60);
+            String level = effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "";
+            out.add(effect.getEffectType().value().getName().getString() + level + "  " + time);
+            if (out.size() > 8) break;
+        }
+        if (out.size() == 1) out.add("нет эффектов");
+        return out;
+    }
+
+    private static List<String> hitsTaken(boolean editing) {
+        List<String> out = new ArrayList<>();
+        List<HitLog.Entry> entries = HitLog.recent();
+        if (entries.isEmpty() && !editing) return out;
+        out.add("Удары по тебе");
+        if (entries.isEmpty()) out.add("Ник  3.00 бл.");
+        for (HitLog.Entry e : entries) {
+            // за обычной дальностью: возможен увеличенный хитбокс или reach
+            out.add((e.distance() > HitLog.NORMAL ? "!" : "") + UI.trim(e.name(), 80) + "  "
+                    + String.format(java.util.Locale.ROOT, "%.2f", e.distance()) + " бл.");
         }
         return out;
     }
@@ -153,18 +215,18 @@ public final class SmoothPvp {
         perSecond(rightClicks, now);
     }
 
-    public static final int KEYS_W = 74, KEYS_H = 68;
+    public static final int KEYS_W = 94, KEYS_H = 68;
 
     public static void drawKeys(DrawContext ctx, int x, int y) {
         MinecraftClient mc = MinecraftClient.getInstance();
         long now = Util.getMeasuringTimeMs();
-        key(ctx, x + 26, y, 22, "W", mc.options.forwardKey.isPressed());
-        key(ctx, x + 2, y + 17, 22, "A", mc.options.leftKey.isPressed());
-        key(ctx, x + 26, y + 17, 22, "S", mc.options.backKey.isPressed());
-        key(ctx, x + 50, y + 17, 22, "D", mc.options.rightKey.isPressed());
-        key(ctx, x + 2, y + 34, 34, "ЛКМ " + perSecond(leftClicks, now), mc.options.attackKey.isPressed());
-        key(ctx, x + 38, y + 34, 34, "ПКМ " + perSecond(rightClicks, now), mc.options.useKey.isPressed());
-        key(ctx, x + 2, y + 51, 70, "Пробел", mc.options.jumpKey.isPressed());
+        key(ctx, x + 36, y, 22, "W", mc.options.forwardKey.isPressed());
+        key(ctx, x + 12, y + 17, 22, "A", mc.options.leftKey.isPressed());
+        key(ctx, x + 36, y + 17, 22, "S", mc.options.backKey.isPressed());
+        key(ctx, x + 60, y + 17, 22, "D", mc.options.rightKey.isPressed());
+        key(ctx, x + 2, y + 34, 44, "ЛКМ " + perSecond(leftClicks, now), mc.options.attackKey.isPressed());
+        key(ctx, x + 48, y + 34, 44, "ПКМ " + perSecond(rightClicks, now), mc.options.useKey.isPressed());
+        key(ctx, x + 2, y + 51, 90, "Пробел", mc.options.jumpKey.isPressed());
     }
 
     private static void key(DrawContext ctx, int x, int y, int w, String label, boolean down) {
@@ -196,6 +258,13 @@ public final class SmoothPvp {
                 ctx.fill(d, d + 2, d + 2, h - d - 2, color);
                 ctx.fill(w - d - 2, d + 2, w - d, h - d - 2, color);
             }
+        }
+        if (c.pvpHitWeapon && now - hitAt < MARK_MS * 2) {
+            // подсвечиваем оружие в руке на панели предметов выбранным цветом
+            int slot = mc.player.getInventory().getSelectedSlot();
+            int fade = (int) (150 * (1 - (now - hitAt) / (float) (MARK_MS * 2)));
+            ctx.fill(w / 2 - 91 + slot * 20 + 3, h - 19, w / 2 - 91 + slot * 20 + 19, h - 3,
+                    (fade << 24) | (Config.rgb(c.hitColor) & 0xFFFFFF));
         }
         if (c.pvpHitMarker && now - hitAt < MARK_MS && mc.options.getPerspective().isFirstPerson()) {
             int color = (int) (255 * (1 - (now - hitAt) / (float) MARK_MS)) << 24 | 0xFFFFFF;
